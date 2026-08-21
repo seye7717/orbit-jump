@@ -169,7 +169,7 @@
 <script>
 (function () {
   "use strict";
-  var OJVERSION = "v4.2";
+  var OJVERSION = "v4.3";
   // ---------------------------------------------------------------- setup
   var canvas  = document.getElementById("game");
   var ctx     = canvas.getContext("2d");
@@ -741,9 +741,9 @@
       idx = Math.floor(Math.random() * pool.length);
     }
     var vis = { type: pool[idx], tilt: Math.random() * 0.9 - 0.45, ph: Math.random() * 6.28, moons: [] };
-    var moonChance = s >= 6 ? Math.min(0.15 + s * 0.015, 0.55) : 0;
+    var moonChance = s >= 2 ? Math.min(0.3 + s * 0.015, 0.65) : 0.12;
     if (Math.random() < moonChance) {
-      var mc = 1 + (Math.random() < 0.3 ? 1 : 0);
+      var mc = 1 + (Math.random() < 0.35 ? 1 : 0) + (s >= 10 && Math.random() < 0.15 ? 1 : 0);
       for (var m = 0; m < mc; m++) {
         vis.moons.push({
           d: CFG.planetR + 16 + m * 13 + Math.random() * 6,
@@ -1885,8 +1885,21 @@
         q.y = q.hy + Math.sin(q.phase) * amp;
       }
     }
-    cam.x += (dot.x - cam.x) * RC.camLerp;
-    cam.y += (dot.y - cam.y) * RC.camLerp;
+    // camera leans toward the next target so you can see where you're headed
+    var anchorX = (state === STATE.ORBIT && currentPlanet) ? currentPlanet.x : dot.x;
+    var anchorY = (state === STATE.ORBIT && currentPlanet) ? currentPlanet.y : dot.y;
+    var lookX = anchorX, lookY = anchorY;
+    var n1 = null;
+    for (var nx2 = 0; nx2 < planets.length; nx2++) {
+      var cand = planets[nx2];
+      if (!cand.used && cand !== currentPlanet && !cand.exploded) { n1 = cand; break; }
+    }
+    if (n1 && (state === STATE.ORBIT || state === STATE.FLY)) {
+      lookX += (n1.x - anchorX) * 0.3;
+      lookY += (n1.y - anchorY) * 0.3;
+    }
+    cam.x += (lookX - cam.x) * RC.camLerp;
+    cam.y += (lookY - cam.y) * RC.camLerp;
     trail.unshift({ x: dot.x, y: dot.y });
     if (trail.length > 26) trail.pop();
     for (var k = sparks.length - 1; k >= 0; k--) {
@@ -2043,6 +2056,38 @@
       ctx.shadowBlur = 0;
     }
     ctx.restore();
+    // edge chevrons pointing at the next two planets when they're offscreen
+    if (state === STATE.ORBIT || state === STATE.FLY) {
+      var found = 0;
+      for (var ei = 0; ei < planets.length && found < 2; ei++) {
+        var ep = planets[ei];
+        if (ep.used || ep === currentPlanet || ep.exploded) continue;
+        found++;
+        var esx = ep.x - cam.x + W / 2;
+        var esy = ep.y - cam.y + H / 2;
+        var mTop = SAFE.top + 84, mSide = 26, mBot = 26;
+        if (esx > mSide && esx < W - mSide && esy > mTop && esy < H - mBot) continue;
+        var cx2 = Math.max(mSide, Math.min(W - mSide, esx));
+        var cy2 = Math.max(mTop, Math.min(H - mBot, esy));
+        var ea2 = Math.atan2(esy - cy2, esx - cx2);
+        var pri = found === 1;
+        ctx.save();
+        ctx.translate(cx2, cy2);
+        ctx.globalAlpha = pri ? 0.9 : 0.55;
+        ctx.fillStyle = "hsl(" + ep.hue + ",100%,65%)";
+        ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 10;
+        ctx.beginPath(); ctx.arc(0, 0, pri ? 5 : 3.8, 0, 6.2832); ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.rotate(ea2);
+        ctx.beginPath();
+        ctx.moveTo(pri ? 14 : 11, 0);
+        ctx.lineTo(pri ? 6 : 5, -5);
+        ctx.lineTo(pri ? 6 : 5, 5);
+        ctx.closePath(); ctx.fill();
+        ctx.restore();
+        ctx.globalAlpha = 1;
+      }
+    }
     // deep nova runs cook the whole sky
     if (MODE === "nova" && score >= 14 && state !== STATE.MENU) {
       ctx.fillStyle = "rgba(255,70,35,0.05)";

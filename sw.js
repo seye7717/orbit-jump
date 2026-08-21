@@ -1,6 +1,6 @@
 // Orbit Jump service worker — network-first so the app auto-updates on every launch,
 // with an offline cache fallback. Same pattern as Ghost Loop.
-var CACHE = 'orbitjump-cache-v5';
+var CACHE = 'orbitjump-cache-v6';
 var PRECACHE = ['./', 'index.html', 'manifest.webmanifest', 'icon.png'];
 
 self.addEventListener('install', function (e) {
