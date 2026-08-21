@@ -147,6 +147,7 @@
     <button class="mbtn" id="btnLevels">LEVELS</button>
     <div class="sect">MODES</div>
     <button class="mbtn nova" id="btnNova">SUPERNOVA</button>
+    <button class="mbtn small" id="btnPace">PACE: NORMAL</button>
     <div class="ver" id="verTag">v3.0</div>
   </div>
 </div>
@@ -169,7 +170,7 @@
 <script>
 (function () {
   "use strict";
-  var OJVERSION = "v4.3";
+  var OJVERSION = "v4.4";
   // ---------------------------------------------------------------- setup
   var canvas  = document.getElementById("game");
   var ctx     = canvas.getContext("2d");
@@ -276,6 +277,12 @@
   var cam = { x: 0, y: 0 };
   var nebulae = [], asteroids = [], farPlanets = [], trail = [], sparks = [];
   var paused = false, muted = false;
+  var PACES = [
+    { name: "NORMAL", mult: 1,    bpm: 118 },
+    { name: "FAST",   mult: 1.25, bpm: 132 },
+    { name: "TURBO",  mult: 1.5,  bpm: 148 }
+  ];
+  var paceIx = 0;
   var meteors = [], sats = [], novas = [], comets = [];
   var meteorNext = 2, satNext = 12, novaNext = 16, cometNext = 24;
   var galaxySpr = null, galaxyPos = { x: 1500, y: 400 };
@@ -293,6 +300,7 @@
     bestNova = parseInt(localStorage.getItem("orbitjump_bestnova") || "0", 10) || 0;
     lvlMax   = parseInt(localStorage.getItem("orbitjump_lvlmax") || "0", 10) || 0;
     muted    = localStorage.getItem("orbitjump_muted") === "1";
+    paceIx   = Math.min(2, parseInt(localStorage.getItem("orbitjump_pace") || "0", 10) || 0);
   } catch (e) {}
   function save(key, val) {
     try { localStorage.setItem(key, String(val)); } catch (e) {}
@@ -396,6 +404,28 @@
     hole: function () { tone(240, 1.1, "sawtooth", 0.35, 28); noiseBurst(0.9, 500, 40, 0.4); },
     tick: function () { tone(880, 0.05, "square", 0.1); }
   };
+  // ---- geo-dash style drive beat, only while you're flying the run ----
+  var beatNext = 0, beatStep = 0;
+  function musicTick() {
+    if (!AC || muted) return;
+    if (!(state === STATE.ORBIT || state === STATE.FLY) || paused) return;
+    var bpm = PACES[paceIx].bpm;
+    var spb = 60 / bpm / 2;                                       // 8th-note grid
+    if (beatNext < AC.currentTime) { beatNext = AC.currentTime + 0.05; beatStep = 0; }
+    while (beatNext < AC.currentTime + 0.15) {
+      var d = beatNext - AC.currentTime;
+      var st8 = beatStep % 8;
+      if (st8 === 0 || st8 === 4) tone(110, 0.12, "sine", 0.45, 42, d);          // kick thump
+      if (st8 === 2 || st8 === 6) noiseBurst(0.035, 7000, 3500, 0.09, d);        // hat
+      var bassPat = [0, 0, 3, 0, 5, 0, 3, 2];
+      if (st8 % 2 === 0) {
+        var bf = 55 * Math.pow(2, bassPat[st8] / 12);
+        tone(bf, 0.16, "sawtooth", 0.13, null, d);                               // driving bass
+      }
+      beatNext += spb;
+      beatStep++;
+    }
+  }
   function setMuted(m) {
     muted = m;
     save("orbitjump_muted", m ? "1" : "0");
@@ -1110,6 +1140,10 @@
       var mod = LEVELS[levelIx].mod;
       for (var mk in mod) RC[mk] = mod[mk];
     }
+    // pace setting scales the two motion dials — feel stays, clock runs hotter
+    RC.orbitSpeed *= PACES[paceIx].mult;
+    RC.flySpeed *= PACES[paceIx].mult;
+    beatNext = 0; beatStep = 0;
     menuEl.classList.remove("show");
     levelsEl.classList.remove("show");
     overlay.classList.remove("show");
@@ -1126,6 +1160,7 @@
       modeTag.textContent = "";
       bestEl.textContent = "BEST " + best;
     }
+    if (paceIx > 0) modeTag.textContent = (modeTag.textContent ? modeTag.textContent + " · " : "") + PACES[paceIx].name;
     reset();
   }
   function reset() {
@@ -1189,6 +1224,7 @@
   function press() {
     if (state === STATE.ORBIT) release();
     else if (state === STATE.BOOT && bootT > 0.9) bootT = 99;
+    else if (state === STATE.EXPLODE && expT > 0.45) expT = 1.5;  // tap skips straight to the retry screen
   }
   canvas.addEventListener("pointerdown", function (e) { e.preventDefault(); audioInit(); audioResume(); press(); });
   document.getElementById("btnSound").addEventListener("click", function (e) {
@@ -1222,6 +1258,17 @@
   document.getElementById("btnLvlBack").addEventListener("click", function () {
     levelsEl.classList.remove("show");
     menuEl.classList.add("show");
+  });
+  function paceLabel() {
+    document.getElementById("btnPace").textContent = "PACE: " + PACES[paceIx].name;
+  }
+  document.getElementById("btnPace").addEventListener("click", function (e) {
+    e.stopPropagation();
+    audioInit(); audioResume();
+    paceIx = (paceIx + 1) % PACES.length;
+    save("orbitjump_pace", paceIx);
+    paceLabel();
+    sfx.tick();
   });
   function primaryAction() {
     if (levelCleared) {
@@ -2170,6 +2217,7 @@
       return;
     }
     bgTick(dt);
+    musicTick();
     if (state === STATE.MENU) {
       cam.x += dt * 14;
       drawWorld();
@@ -2190,6 +2238,7 @@
   bakeGalaxy();
   bakeShade();
   setMuted(muted);                                                // sync the sound icon with saved state
+  paceLabel();
   requestAnimationFrame(loop);
   // ---------------------------------------------------------------- pwa
   if ("serviceWorker" in navigator) {
