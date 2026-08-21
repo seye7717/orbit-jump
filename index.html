@@ -1,0 +1,2064 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Orbit Jump">
+<meta name="theme-color" content="#05060e">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2305060e'/%3E%3Ccircle cx='32' cy='34' r='20' fill='none' stroke='%235ae2ff' stroke-width='2' stroke-dasharray='4 5' opacity='0.6'/%3E%3Ccircle cx='32' cy='34' r='9' fill='%235ae2ff'/%3E%3Ccircle cx='48' cy='20' r='5' fill='%23ff5ec8'/%3E%3C/svg%3E">
+<title>ORBIT JUMP — chain the gravity</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden; background: #05060e;
+    touch-action: none; overscroll-behavior: none;
+  }
+  body {
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    -webkit-user-select: none; user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #game { display: block; width: 100vw; height: 100vh; }
+  #safeprobe { position: fixed; visibility: hidden; pointer-events: none;
+    top: env(safe-area-inset-top, 0px); left: env(safe-area-inset-left, 0px);
+    width: 10px; height: 10px; }
+  #safeprobe2 { position: fixed; visibility: hidden; pointer-events: none;
+    bottom: env(safe-area-inset-bottom, 0px); right: env(safe-area-inset-right, 0px);
+    width: 10px; height: 10px; }
+  #hud {
+    position: fixed; inset: 0; pointer-events: none;
+    display: flex; flex-direction: column; align-items: center;
+    padding-top: calc(env(safe-area-inset-top, 0px) + 16px);
+    opacity: 0; transition: opacity .45s ease;
+  }
+  #hud.on { opacity: 1; }
+  #score {
+    font-size: 46px; font-weight: 700; color: #eafcff;
+    text-shadow: 0 0 18px rgba(90, 226, 255, .85), 0 0 46px rgba(90, 226, 255, .45);
+    letter-spacing: 2px; line-height: 1;
+  }
+  #best {
+    margin-top: 6px; font-size: 11px; letter-spacing: 3px;
+    color: rgba(150, 200, 225, .55);
+  }
+  #modeTag {
+    margin-top: 4px; font-size: 10px; letter-spacing: 3px;
+    color: rgba(255, 94, 200, .65);
+  }
+  .screen {
+    position: fixed; inset: 0;
+    display: none; align-items: center; justify-content: center;
+    background: rgba(3, 5, 14, .74);
+    backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px);
+  }
+  .screen.show { display: flex; }
+  .panel { text-align: center; padding: 26px; max-width: 340px; width: 100%; }
+  .panel h1 {
+    margin: 0 0 8px; font-size: 32px; letter-spacing: 6px; color: #eafcff;
+    text-shadow: 0 0 22px rgba(90, 226, 255, .8);
+  }
+  .panel h1 span { color: #ff5ec8; text-shadow: 0 0 22px rgba(255, 94, 200, .8); }
+  .panel h2 {
+    margin: 0 0 10px; font-size: 22px; letter-spacing: 5px; color: #eafcff;
+    text-shadow: 0 0 18px rgba(90, 226, 255, .8);
+  }
+  .panel p { margin: 0 0 10px; font-size: 13px; line-height: 1.6; color: #b9d6e6; }
+  .stats { font-size: 11px; letter-spacing: 3px; color: rgba(150, 200, 225, .6); margin-bottom: 22px; }
+  .sect {
+    font-size: 9px; letter-spacing: 4px; color: rgba(255, 94, 200, .5);
+    margin: 4px 0 8px;
+  }
+  .mbtn {
+    display: block; width: 100%; margin: 0 0 12px;
+    appearance: none; border: 1px solid rgba(90, 226, 255, .55);
+    background: rgba(90, 226, 255, .07); color: #eafcff;
+    font-family: inherit; font-size: 14px; letter-spacing: 3px;
+    padding: 14px 26px; border-radius: 999px; cursor: pointer;
+    box-shadow: 0 0 22px rgba(90, 226, 255, .2);
+  }
+  .mbtn.nova {
+    border-color: rgba(255, 94, 200, .6);
+    background: rgba(255, 94, 200, .07);
+    box-shadow: 0 0 22px rgba(255, 94, 200, .22);
+  }
+  .mbtn.small { font-size: 12px; padding: 11px 20px; }
+  .mbtn:focus-visible { outline: 2px solid #ff5ec8; outline-offset: 3px; }
+  .ver { margin-top: 14px; font-size: 9px; letter-spacing: 2px; color: rgba(150, 200, 225, .3); }
+  #lvlGrid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;
+    margin-bottom: 16px;
+  }
+  .lvlbtn {
+    appearance: none; border: 1px solid rgba(90, 226, 255, .45);
+    background: rgba(90, 226, 255, .06); color: #eafcff;
+    font-family: inherit; border-radius: 12px; cursor: pointer;
+    padding: 10px 4px 8px; text-align: center;
+  }
+  .lvlbtn .n { display: block; font-size: 18px; font-weight: 700; }
+  .lvlbtn .nm { display: block; font-size: 7.5px; letter-spacing: 1px; margin-top: 3px; color: rgba(185, 214, 230, .75); }
+  .lvlbtn.done { border-color: rgba(120, 255, 190, .55); box-shadow: 0 0 14px rgba(120, 255, 190, .18); }
+  .lvlbtn.locked { opacity: .28; cursor: default; }
+  #overlay .stats { margin-bottom: 18px; }
+  #ctrls {
+    position: fixed; top: calc(env(safe-area-inset-top, 0px) + 12px); right: 12px;
+    display: none; gap: 8px; z-index: 5;
+  }
+  #ctrls.on { display: flex; }
+  .cbtn {
+    width: 40px; height: 40px; border-radius: 50%;
+    border: 1px solid rgba(90, 226, 255, .4);
+    background: rgba(10, 14, 30, .55); color: #eafcff;
+    font-family: inherit; font-size: 13px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .cbtn.off { color: rgba(150, 200, 225, .3); border-color: rgba(90, 226, 255, .18); }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="safeprobe"></div>
+<div id="safeprobe2"></div>
+<div id="hud">
+  <div id="score">0</div>
+  <div id="best">BEST 0</div>
+  <div id="modeTag"></div>
+</div>
+<div id="ctrls">
+  <button id="btnSound" class="cbtn">&#9834;</button>
+  <button id="btnPause" class="cbtn">&#10074;&#10074;</button>
+</div>
+<div id="pauseUI" class="screen">
+  <div class="panel">
+    <h2>PAUSED</h2>
+    <button class="mbtn" id="btnResume">RESUME</button>
+    <button class="mbtn small" id="btnPauseMenu">MENU</button>
+  </div>
+</div>
+<div id="menu" class="screen">
+  <div class="panel">
+    <h1>ORBIT<span>JUMP</span></h1>
+    <div class="stats" id="menuStats">CLASSIC 0 &middot; NOVA 0</div>
+    <button class="mbtn" id="btnEndless">CLASSIC</button>
+    <button class="mbtn" id="btnLevels">LEVELS</button>
+    <div class="sect">MODES</div>
+    <button class="mbtn nova" id="btnNova">SUPERNOVA</button>
+    <div class="ver" id="verTag">v3.0</div>
+  </div>
+</div>
+<div id="levelsUI" class="screen">
+  <div class="panel">
+    <h2>LEVELS</h2>
+    <div id="lvlGrid"></div>
+    <button class="mbtn small" id="btnLvlBack">BACK</button>
+  </div>
+</div>
+<div id="overlay" class="screen">
+  <div class="panel">
+    <h2 id="ovTitle">DRIFTED</h2>
+    <p id="msg"></p>
+    <div class="stats" id="deadBest"></div>
+    <button class="mbtn" id="primaryBtn">TAP TO RETRY</button>
+    <button class="mbtn small" id="menuBtn">MENU</button>
+  </div>
+</div>
+<script>
+(function () {
+  "use strict";
+  var OJVERSION = "v4.1";
+  // ---------------------------------------------------------------- setup
+  var canvas  = document.getElementById("game");
+  var ctx     = canvas.getContext("2d");
+  var menuEl  = document.getElementById("menu");
+  var levelsEl= document.getElementById("levelsUI");
+  var overlay = document.getElementById("overlay");
+  var ovTitle = document.getElementById("ovTitle");
+  var msgEl   = document.getElementById("msg");
+  var scoreEl = document.getElementById("score");
+  var bestEl  = document.getElementById("best");
+  var modeTag = document.getElementById("modeTag");
+  var deadBestEl = document.getElementById("deadBest");
+  var primaryBtn = document.getElementById("primaryBtn");
+  var menuBtn = document.getElementById("menuBtn");
+  var menuStats = document.getElementById("menuStats");
+  var hudEl   = document.getElementById("hud");
+  var W = 0, H = 0, dpr = 1;
+  var SAFE = { top: 0, bottom: 0 };
+  var vign = null;
+  function readSafeArea() {
+    try {
+      var p1 = document.getElementById("safeprobe").getBoundingClientRect();
+      var p2 = document.getElementById("safeprobe2").getBoundingClientRect();
+      SAFE.top = Math.min(64, Math.max(0, p1.top));
+      SAFE.bottom = Math.min(44, Math.max(0, H - (p2.top + 10)));
+    } catch (e) { SAFE.top = 0; SAFE.bottom = 0; }
+  }
+  function resize() {
+    try { window.scrollTo(0, 0); } catch (e) {}
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width  = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    canvas.style.width = W + "px"; canvas.style.height = H + "px";
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    readSafeArea();
+    vign = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.42, W / 2, H / 2, Math.max(W, H) * 0.78);
+    vign.addColorStop(0, "rgba(0,0,10,0)");
+    vign.addColorStop(1, "rgba(0,0,10,0.42)");
+  }
+  window.addEventListener("resize", resize);
+  setTimeout(resize, 150);
+  setTimeout(resize, 600);
+  setTimeout(resize, 1500);
+  window.addEventListener("orientationchange", function () { setTimeout(resize, 300); });
+  if (window.visualViewport) window.visualViewport.addEventListener("resize", function () { resize(); });
+  // seeded PRNG so every planet's face is stable frame to frame
+  function mulberry(seed) {
+    var t = (seed * 1000003) >>> 0;
+    return function () {
+      t += 0x6D2B79F5;
+      var r = Math.imul(t ^ (t >>> 15), 1 | t);
+      r = (r + Math.imul(r ^ (r >>> 7), 61 | r)) ^ r;
+      return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  // ---------------------------------------------------------------- tuning (classic numbers — locked, do not touch)
+  var CFG = {
+    planetR:      24,     // drawn planet radius
+    captureR:     104,    // gravity ring radius
+    minOrbitR:    46,     // closest the dot can orbit
+    orbitSpeed:   170,    // degrees per second
+    flySpeed:     430,    // px per second in a straight line
+    gapMin:       230,    // spawn distance between planets
+    gapMax:       330,
+    missDist:     760,    // fly this far from the last planet = game over
+    camLerp:      0.10,   // camera follow smoothing
+    bobFrom:      8       // score at which planets start moving
+  };
+  var STATE = { BOOT: 0, MENU: 1, ORBIT: 2, FLY: 3, DEAD: 4, EXPLODE: 5 };
+  var SHOW_AIM_LINE = true;   // testing aid — pending seye's ship/no-ship call
+  // ---------------------------------------------------------------- levels
+  var LEVELS = [
+    { name: "FIRST CONTACT", jumps: 5,  mod: {} },
+    { name: "DRIFT",         jumps: 8,  mod: {} },
+    { name: "WOBBLE",        jumps: 8,  mod: { bobFrom: 0 } },
+    { name: "TIGHT RINGS",   jumps: 10, mod: { captureR: 88 } },
+    { name: "FAST SPIN",     jumps: 10, mod: { orbitSpeed: 205 } },
+    { name: "LONG HAUL",     jumps: 15, mod: {} },
+    { name: "COMET",         jumps: 12, mod: { flySpeed: 520 } },
+    { name: "SHRINK",        jumps: 12, mod: { captureR: 80 } },
+    { name: "DIZZY",         jumps: 15, mod: { orbitSpeed: 230 } },
+    { name: "STORM",         jumps: 15, mod: { bobFrom: 0, stormAmp: 34 } },
+    { name: "NOVA TASTE",    jumps: 10, mod: { fuseFix: 4 } },
+    { name: "THREAD",        jumps: 15, mod: { captureR: 74 } },
+    { name: "HYPER",         jumps: 15, mod: { orbitSpeed: 250, flySpeed: 560 } },
+    { name: "CHAOS",         jumps: 20, mod: { bobFrom: 0, captureR: 84, stormAmp: 40 } },
+    { name: "EVENT HORIZON", jumps: 25, mod: { orbitSpeed: 210, captureR: 86, bobFrom: 4, holesOn: 1 } }
+  ];
+  // ---------------------------------------------------------------- world
+  var state = STATE.BOOT;
+  var MODE = "endless";
+  var levelIx = 0;
+  var RC = {};
+  var bootT = 0, T = 0;
+  var planets = [];
+  var dot = { x: 0, y: 0 };
+  var currentPlanet = null, lastPlanet = null, clearedLast = false;
+  var angle = 0, dir = 1, orbitR = 70;
+  var flyX = 1, flyY = 0;
+  var score = 0, best = 0, bestNova = 0, lvlMax = 0;
+  var levelCleared = false;
+  var fuseT = 0, fuseMax = 0;
+  var cam = { x: 0, y: 0 };
+  var nebulae = [], asteroids = [], farPlanets = [], trail = [], sparks = [];
+  var paused = false, muted = false;
+  var meteors = [], sats = [], novas = [], comets = [];
+  var meteorNext = 2, satNext = 12, novaNext = 16, cometNext = 24;
+  var galaxySpr = null, galaxyPos = { x: 1500, y: 400 };
+  var shake = 0, tPrev = 0, dotGone = false;
+  // supernova drama
+  var expT = 0, explodingP = null;
+  var debris = [], shockRings = [];
+  var pickups = [], holes = [], floats = [];
+  var bannerText = "", bannerT = 0;
+  var emberAcc = 0;
+  var NOVA_BANNERS = { 5: "CORE UNSTABLE", 10: "CHAIN REACTION", 15: "SYSTEM CRITICAL", 20: "STELLAR COLLAPSE" };
+  try {
+    best     = parseInt(localStorage.getItem("orbitjump_best") || "0", 10) || 0;
+    bestNova = parseInt(localStorage.getItem("orbitjump_bestnova") || "0", 10) || 0;
+    lvlMax   = parseInt(localStorage.getItem("orbitjump_lvlmax") || "0", 10) || 0;
+    muted    = localStorage.getItem("orbitjump_muted") === "1";
+  } catch (e) {}
+  function save(key, val) {
+    try { localStorage.setItem(key, String(val)); } catch (e) {}
+  }
+  document.getElementById("verTag").textContent = OJVERSION;
+  // ================================================================
+  //  SOUND — pure WebAudio synth, no files
+  // ================================================================
+  var AC = null, master = null, noiseBuf = null;
+  function audioInit() {
+    if (AC) return;
+    try {
+      AC = new (window.AudioContext || window.webkitAudioContext)();
+      master = AC.createGain();
+      master.gain.value = muted ? 0 : 0.5;
+      master.connect(AC.destination);
+      var len = AC.sampleRate * 1.2;
+      noiseBuf = AC.createBuffer(1, len, AC.sampleRate);
+      var ch = noiseBuf.getChannelData(0);
+      for (var i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
+      startPad();
+    } catch (e) { AC = null; }
+  }
+  function audioResume() {
+    if (AC && AC.state === "suspended") { try { AC.resume(); } catch (e) {} }
+  }
+  function tone(freq, dur, type, vol, slideTo, delay) {
+    if (!AC) return;
+    try {
+      var t0 = AC.currentTime + (delay || 0);
+      var o = AC.createOscillator();
+      var g = AC.createGain();
+      o.type = type || "sine";
+      o.frequency.setValueAtTime(freq, t0);
+      if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), t0 + dur);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(vol, t0 + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      o.connect(g); g.connect(master);
+      o.start(t0); o.stop(t0 + dur + 0.05);
+    } catch (e) {}
+  }
+  function noiseBurst(dur, fFrom, fTo, vol, delay) {
+    if (!AC || !noiseBuf) return;
+    try {
+      var t0 = AC.currentTime + (delay || 0);
+      var src = AC.createBufferSource();
+      src.buffer = noiseBuf;
+      var f = AC.createBiquadFilter();
+      f.type = "bandpass"; f.Q.value = 0.9;
+      f.frequency.setValueAtTime(fFrom, t0);
+      f.frequency.exponentialRampToValueAtTime(Math.max(30, fTo), t0 + dur);
+      var g = AC.createGain();
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(vol, t0 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      src.connect(f); f.connect(g); g.connect(master);
+      src.start(t0); src.stop(t0 + dur + 0.05);
+    } catch (e) {}
+  }
+  function startPad() {
+    if (!AC) return;
+    try {
+      var padGain = AC.createGain();
+      padGain.gain.value = 0.045;
+      var lp = AC.createBiquadFilter();
+      lp.type = "lowpass"; lp.frequency.value = 320;
+      var lfo = AC.createOscillator();
+      var lfoG = AC.createGain();
+      lfo.frequency.value = 0.07;
+      lfoG.gain.value = 140;
+      lfo.connect(lfoG); lfoG.connect(lp.frequency);
+      var freqs = [55, 82.5, 110.2];
+      for (var i = 0; i < freqs.length; i++) {
+        var o = AC.createOscillator();
+        o.type = i === 2 ? "triangle" : "sawtooth";
+        o.frequency.value = freqs[i];
+        o.detune.value = (i - 1) * 7;
+        o.connect(lp);
+        o.start();
+      }
+      lp.connect(padGain); padGain.connect(master);
+      lfo.start();
+    } catch (e) {}
+  }
+  var sfx = {
+    release: function () { noiseBurst(0.22, 2400, 420, 0.5); },
+    capture: function (n) {
+      var f = 420 * Math.pow(1.059, Math.min(n, 24));
+      tone(f, 0.16, "triangle", 0.5);
+      tone(f * 1.5, 0.12, "sine", 0.22, null, 0.03);
+    },
+    drift: function () { tone(300, 0.8, "sawtooth", 0.3, 70); noiseBurst(0.6, 700, 120, 0.2); },
+    boomBig: function () { noiseBurst(0.95, 850, 55, 0.9); tone(72, 0.85, "sine", 0.8, 30); },
+    boomSmall: function () { noiseBurst(0.4, 650, 90, 0.4); tone(96, 0.32, "sine", 0.35, 48); },
+    clear: function () {
+      var seq = [523, 659, 784, 1046];
+      for (var i = 0; i < seq.length; i++) tone(seq[i], 0.22, "triangle", 0.4, null, i * 0.09);
+    },
+    star: function () { tone(1320, 0.1, "sine", 0.35); tone(1980, 0.14, "sine", 0.22, null, 0.05); },
+    hole: function () { tone(240, 1.1, "sawtooth", 0.35, 28); noiseBurst(0.9, 500, 40, 0.4); },
+    tick: function () { tone(880, 0.05, "square", 0.1); }
+  };
+  function setMuted(m) {
+    muted = m;
+    save("orbitjump_muted", m ? "1" : "0");
+    if (master) master.gain.value = m ? 0 : 0.5;
+    var b = document.getElementById("btnSound");
+    if (m) b.classList.add("off"); else b.classList.remove("off");
+  }
+  // ================================================================
+  //  PLANET PAINTER — every planet gets a baked, hand-detailed face
+  // ================================================================
+  var SPR_PAD = 20;                 // sprite padding beyond planet radius
+  var SPR_Q = 3;                    // bake resolution multiplier
+  function newLayer(half) {
+    var cv = document.createElement("canvas");
+    cv.width = cv.height = half * 2 * SPR_Q;
+    var c = cv.getContext("2d");
+    c.scale(SPR_Q, SPR_Q);
+    c.translate(half, half);
+    return { cv: cv, c: c, half: half };
+  }
+  function clipSphere(c, R) {
+    c.beginPath(); c.arc(0, 0, R, 0, 6.2832); c.clip();
+  }
+  function sphereShade(c, R, hue, sat, lum) {
+    var g = c.createRadialGradient(-R * 0.38, -R * 0.38, R * 0.1, 0, 0, R * 1.45);
+    g.addColorStop(0, "hsl(" + hue + "," + sat + "%," + Math.min(92, lum + 22) + "%)");
+    g.addColorStop(0.55, "hsl(" + hue + "," + sat + "%," + lum + "%)");
+    g.addColorStop(1, "hsl(" + hue + "," + Math.max(20, sat - 20) + "%," + Math.max(6, lum - 34) + "%)");
+    c.fillStyle = g;
+    c.beginPath(); c.arc(0, 0, R, 0, 6.2832); c.fill();
+  }
+  function blob(c, cx, cy, r, rnd, wobble) {
+    c.beginPath();
+    var n = 9;
+    for (var i = 0; i <= n; i++) {
+      var a = (i / n) * 6.2832;
+      var rr = r * (1 - wobble + rnd() * wobble * 2);
+      var px = cx + Math.cos(a) * rr, py = cy + Math.sin(a) * rr * 0.85;
+      if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
+    }
+    c.closePath(); c.fill();
+  }
+  function limbLight(c, R) {
+    // terminator shading + thin atmosphere rim
+    var g = c.createRadialGradient(R * 0.3, R * 0.3, R * 0.35, R * 0.12, R * 0.12, R * 1.35);
+    g.addColorStop(0, "rgba(0,0,14,0)");
+    g.addColorStop(0.72, "rgba(0,0,14,0)");
+    g.addColorStop(1, "rgba(0,0,14,0.55)");
+    c.fillStyle = g;
+    c.beginPath(); c.arc(0, 0, R, 0, 6.2832); c.fill();
+    c.strokeStyle = "rgba(255,255,255,0.28)";
+    c.lineWidth = 1.2;
+    c.beginPath(); c.arc(0, 0, R - 0.7, 3.4, 5.6); c.stroke();
+  }
+  function atmoRim(c, R, hue) {
+    var g = c.createRadialGradient(0, 0, R * 0.92, 0, 0, R + 6);
+    g.addColorStop(0, "hsla(" + hue + ",100%,70%,0)");
+    g.addColorStop(0.7, "hsla(" + hue + ",100%,72%,0.35)");
+    g.addColorStop(1, "hsla(" + hue + ",100%,72%,0)");
+    c.fillStyle = g;
+    c.beginPath(); c.arc(0, 0, R + 6, 0, 6.2832); c.fill();
+  }
+  function bakeClouds(R, rnd, dense) {
+    var L = newLayer(R + 4);
+    var n = dense ? 16 : 10;
+    for (var i = 0; i < n; i++) {
+      var a = rnd() * 6.2832;
+      var d = rnd() * R * 0.85;
+      var cx = Math.cos(a) * d, cy = Math.sin(a) * d;
+      var w = R * (0.22 + rnd() * 0.3), h = w * (0.3 + rnd() * 0.25);
+      L.c.save();
+      L.c.translate(cx, cy);
+      L.c.rotate(rnd() * 0.8 - 0.4);
+      L.c.globalAlpha = 0.16 + rnd() * 0.2;
+      L.c.fillStyle = "#ffffff";
+      L.c.beginPath(); L.c.ellipse(0, 0, w, h, 0, 0, 6.2832); L.c.fill();
+      L.c.globalAlpha = 0.1 + rnd() * 0.12;
+      L.c.beginPath(); L.c.ellipse(w * 0.4, -h * 0.4, w * 0.6, h * 0.6, 0, 0, 6.2832); L.c.fill();
+      L.c.restore();
+    }
+    return L;
+  }
+  function bakeRings(R, hue, rnd) {
+    var half = R * 2.6;
+    var L = newLayer(half);
+    var c = L.c;
+    c.scale(1, 0.32);
+    var bands = [
+      { r: R * 1.55, w: R * 0.34, a: 0.5,  l: 62 },
+      { r: R * 1.95, w: R * 0.2,  a: 0.32, l: 72 },
+      { r: R * 2.25, w: R * 0.26, a: 0.42, l: 55 },
+      { r: R * 2.5,  w: R * 0.1,  a: 0.2,  l: 78 }
+    ];
+    for (var i = 0; i < bands.length; i++) {
+      var b = bands[i];
+      c.strokeStyle = "hsla(" + (hue + 25 + i * 8) + ",85%," + b.l + "%," + b.a + ")";
+      c.lineWidth = b.w;
+      c.beginPath(); c.arc(0, 0, b.r, 0, 6.2832); c.stroke();
+    }
+    // grain in the rings
+    for (var g2 = 0; g2 < 130; g2++) {
+      var ga = rnd() * 6.2832;
+      var gr = R * 1.35 + rnd() * R * 1.2;
+      c.globalAlpha = 0.12 + rnd() * 0.2;
+      c.fillStyle = rnd() < 0.5 ? "#ffffff" : "hsl(" + (hue + 30) + ",90%,80%)";
+      c.fillRect(Math.cos(ga) * gr, Math.sin(ga) * gr, 1.3, 1.3);
+    }
+    c.globalAlpha = 1;
+    return L;
+  }
+  function paintTerra(c, R, hue, rnd) {
+    sphereShade(c, R, hue, 75, 48);                              // ocean
+    // continents in a shifted hue
+    var landHue = (hue + 45 + rnd() * 40) % 360;
+    for (var i = 0; i < 6; i++) {
+      var a = rnd() * 6.2832, d = rnd() * R * 0.72;
+      var cx = Math.cos(a) * d, cy = Math.sin(a) * d;
+      c.fillStyle = "hsla(" + landHue + ",55%," + (38 + rnd() * 16) + "%,0.9)";
+      blob(c, cx, cy, R * (0.2 + rnd() * 0.26), rnd, 0.45);
+      c.fillStyle = "hsla(" + landHue + ",60%," + (52 + rnd() * 12) + "%,0.5)";
+      blob(c, cx - 2, cy - 2, R * (0.12 + rnd() * 0.16), rnd, 0.5);
+    }
+    // polar caps
+    c.fillStyle = "rgba(255,255,255,0.75)";
+    c.beginPath(); c.ellipse(0, -R * 0.88, R * 0.5, R * 0.2, 0, 0, 6.2832); c.fill();
+    c.globalAlpha = 0.55;
+    c.beginPath(); c.ellipse(0, R * 0.9, R * 0.42, R * 0.16, 0, 0, 6.2832); c.fill();
+    c.globalAlpha = 1;
+  }
+  function paintGas(c, R, hue, rnd) {
+    sphereShade(c, R, hue, 80, 52);
+    // turbulent bands drawn as wavy strips
+    var bands = 7;
+    for (var b = 0; b < bands; b++) {
+      var y0 = -R + (b / bands) * R * 2;
+      var hgt = (R * 2 / bands) * (0.7 + rnd() * 0.5);
+      var bh = (hue + (b % 2 ? 18 : -14) + rnd() * 10 + 360) % 360;
+      var bl = 40 + (b % 2 ? 14 : 0) + rnd() * 8;
+      c.fillStyle = "hsla(" + bh + ",75%," + bl + "%,0.55)";
+      c.beginPath();
+      var wAmp = 1.5 + rnd() * 2.5, wPh = rnd() * 6.28, wFr = 2 + rnd() * 2;
+      var xx;
+      c.moveTo(-R, y0 + Math.sin(wPh) * wAmp);
+      for (xx = -R; xx <= R; xx += 4) c.lineTo(xx, y0 + Math.sin(wPh + (xx / R) * wFr) * wAmp);
+      for (xx = R; xx >= -R; xx -= 4) c.lineTo(xx, y0 + hgt + Math.sin(wPh + 1.3 + (xx / R) * wFr) * wAmp);
+      c.closePath(); c.fill();
+    }
+    // the great storm
+    var sx = (rnd() - 0.5) * R * 0.8, sy = (rnd() - 0.3) * R * 0.6;
+    var sw = R * (0.28 + rnd() * 0.14);
+    for (var s2 = 3; s2 >= 1; s2--) {
+      c.fillStyle = "hsla(" + ((hue + 320) % 360) + ",85%," + (46 + s2 * 9) + "%," + (0.5 + s2 * 0.12) + ")";
+      c.beginPath(); c.ellipse(sx, sy, sw * s2 / 3, sw * 0.6 * s2 / 3, 0.3, 0, 6.2832); c.fill();
+    }
+    c.strokeStyle = "hsla(" + ((hue + 320) % 360) + ",90%,75%,0.5)";
+    c.lineWidth = 1;
+    c.beginPath(); c.ellipse(sx, sy, sw * 1.15, sw * 0.66, 0.3, 0.6, 5.2); c.stroke();
+  }
+  function paintRock(c, R, hue, rnd) {
+    sphereShade(c, R, hue, 22, 58);
+    // maria — big dark plains
+    for (var m = 0; m < 3; m++) {
+      c.fillStyle = "hsla(" + hue + ",18%," + (34 + rnd() * 10) + "%,0.75)";
+      blob(c, (rnd() - 0.5) * R, (rnd() - 0.5) * R, R * (0.3 + rnd() * 0.25), rnd, 0.4);
+    }
+    // craters with lit rims
+    for (var i = 0; i < 13; i++) {
+      var a = rnd() * 6.2832, d = rnd() * R * 0.82;
+      var cx = Math.cos(a) * d, cy = Math.sin(a) * d;
+      var cr = R * (0.06 + rnd() * 0.12);
+      c.fillStyle = "rgba(8,10,26,0.5)";
+      c.beginPath(); c.arc(cx, cy, cr, 0, 6.2832); c.fill();
+      c.strokeStyle = "rgba(255,255,255,0.35)";
+      c.lineWidth = cr * 0.22;
+      c.beginPath(); c.arc(cx, cy, cr * 0.88, 3.5, 5.8); c.stroke();
+      c.strokeStyle = "rgba(0,0,15,0.5)";
+      c.beginPath(); c.arc(cx, cy, cr * 0.88, 0.4, 2.6); c.stroke();
+    }
+  }
+  function paintLava(c, R, hue, rnd) {
+    sphereShade(c, R, hue, 55, 15);
+    // crust plates
+    for (var pl = 0; pl < 5; pl++) {
+      c.fillStyle = "hsla(" + hue + ",30%," + (9 + rnd() * 7) + "%,0.85)";
+      blob(c, (rnd() - 0.5) * R * 1.2, (rnd() - 0.5) * R * 1.2, R * (0.3 + rnd() * 0.3), rnd, 0.5);
+    }
+    // magma vein network
+    c.strokeStyle = "hsl(" + hue + ",100%,62%)";
+    c.shadowColor = "hsl(" + hue + ",100%,55%)";
+    c.shadowBlur = 6;
+    for (var v = 0; v < 9; v++) {
+      var la = rnd() * 6.2832;
+      var steps = 3 + Math.floor(rnd() * 3);
+      var px2 = Math.cos(la) * R * 0.12, py2 = Math.sin(la) * R * 0.12;
+      c.lineWidth = 0.8 + rnd() * 1.2;
+      c.beginPath(); c.moveTo(px2, py2);
+      for (var st2 = 1; st2 <= steps; st2++) {
+        la += (rnd() - 0.5) * 1.1;
+        var rr2 = R * (0.12 + (st2 / steps) * 0.86);
+        c.lineTo(Math.cos(la) * rr2, Math.sin(la) * rr2);
+      }
+      c.stroke();
+    }
+    c.shadowBlur = 0;
+    // volcanic hotspots
+    for (var hs = 0; hs < 4; hs++) {
+      var ha = rnd() * 6.2832, hd = rnd() * R * 0.7;
+      var hx = Math.cos(ha) * hd, hy = Math.sin(ha) * hd;
+      var hg = c.createRadialGradient(hx, hy, 0, hx, hy, R * 0.16);
+      hg.addColorStop(0, "hsla(" + hue + ",100%,75%,0.9)");
+      hg.addColorStop(1, "hsla(" + hue + ",100%,55%,0)");
+      c.fillStyle = hg;
+      c.beginPath(); c.arc(hx, hy, R * 0.16, 0, 6.2832); c.fill();
+    }
+  }
+  function paintIce(c, R, hue, rnd) {
+    sphereShade(c, R, hue, 45, 84);
+    // glacial sheets
+    for (var s3 = 0; s3 < 4; s3++) {
+      c.fillStyle = "hsla(" + hue + ",50%," + (72 + rnd() * 14) + "%,0.6)";
+      blob(c, (rnd() - 0.5) * R, (rnd() - 0.5) * R, R * (0.28 + rnd() * 0.24), rnd, 0.35);
+    }
+    // deep cracks
+    c.strokeStyle = "hsla(" + hue + ",80%,45%,0.55)";
+    for (var cr2 = 0; cr2 < 7; cr2++) {
+      var ca2 = rnd() * 6.2832;
+      c.lineWidth = 0.6 + rnd() * 0.8;
+      c.beginPath();
+      c.moveTo(Math.cos(ca2) * R * 0.9, Math.sin(ca2) * R * 0.9);
+      var cm = ca2 + 0.5 + rnd() * 0.5;
+      var mx2 = Math.cos(cm) * R * (0.55 + rnd() * 0.25);
+      var my2 = Math.sin(cm) * R * (0.55 + rnd() * 0.25);
+      c.quadraticCurveTo(mx2, my2, Math.cos(ca2 + 1.0 + rnd() * 0.7) * R * 0.85, Math.sin(ca2 + 1.0 + rnd() * 0.7) * R * 0.85);
+      c.stroke();
+    }
+    // frost glints
+    c.fillStyle = "rgba(255,255,255,0.9)";
+    for (var gl2 = 0; gl2 < 8; gl2++) {
+      c.globalAlpha = 0.3 + rnd() * 0.5;
+      c.fillRect((rnd() - 0.5) * R * 1.5, (rnd() - 0.5) * R * 1.5, 1.4, 1.4);
+    }
+    c.globalAlpha = 1;
+  }
+  function paintEyeBase(c, R, hue, rnd) {
+    sphereShade(c, (R), (hue), 30, 78);
+    // veins creeping in from the edge
+    c.strokeStyle = "hsla(" + ((hue + 330) % 360) + ",80%,55%,0.5)";
+    for (var v2 = 0; v2 < 8; v2++) {
+      var va = rnd() * 6.2832;
+      c.lineWidth = 0.7 + rnd() * 0.7;
+      c.beginPath();
+      c.moveTo(Math.cos(va) * R * 0.98, Math.sin(va) * R * 0.98);
+      c.quadraticCurveTo(
+        Math.cos(va + 0.3) * R * 0.75, Math.sin(va + 0.3) * R * 0.75,
+        Math.cos(va + (rnd() - 0.5) * 0.6) * R * (0.5 + rnd() * 0.2),
+        Math.sin(va + (rnd() - 0.5) * 0.6) * R * (0.5 + rnd() * 0.2)
+      );
+      c.stroke();
+    }
+  }
+  function bakePlanet(p) {
+    var R = CFG.planetR;
+    var vis = p.vis;
+    var rnd = mulberry(p.hue * 7 + vis.ph * 131);
+    var L = newLayer(R + SPR_PAD);
+    var c = L.c;
+    c.save();
+    clipSphere(c, R);
+    var t2 = vis.type;
+    if (t2 === "basic" || t2 === "glitch") paintTerra(c, R, p.hue, rnd);
+    else if (t2 === "banded" || t2 === "pulse") paintGas(c, R, p.hue, rnd);
+    else if (t2 === "cratered") paintRock(c, R, p.hue, rnd);
+    else if (t2 === "lava") paintLava(c, R, p.hue, rnd);
+    else if (t2 === "ice") paintIce(c, R, p.hue, rnd);
+    else if (t2 === "eye") paintEyeBase(c, R, p.hue, rnd);
+    else if (t2 === "ringed") { if (rnd() < 0.5) paintTerra(c, R, p.hue, rnd); else paintGas(c, R, p.hue, rnd); }
+    else paintTerra(c, R, p.hue, rnd);
+    limbLight(c, R);
+    c.restore();
+    atmoRim(c, R, p.hue);
+    p.spr = L;
+    // animated cloud deck for the living planets
+    if (t2 === "basic" || t2 === "glitch" || t2 === "ringed") {
+      p.clouds = bakeClouds(R, rnd, false);
+      p.cloudSp = (0.06 + rnd() * 0.08) * (rnd() < 0.5 ? -1 : 1);
+    } else if (t2 === "banded" || t2 === "pulse") {
+      p.clouds = bakeClouds(R, rnd, true);
+      p.cloudSp = (0.1 + rnd() * 0.1) * (rnd() < 0.5 ? -1 : 1);
+    } else { p.clouds = null; }
+    if (t2 === "ringed") p.rings = bakeRings(R, p.hue, rnd);
+    if (t2 === "binary") {
+      // twin mini-planets, each with its own tiny baked face
+      p.twins = [];
+      for (var tw = 0; tw < 2; tw++) {
+        var TL = newLayer(R * 0.5 + 8);
+        var tc = TL.c;
+        tc.save();
+        clipSphere(tc, R * 0.45);
+        if (tw === 0) paintTerra(tc, R * 0.45, p.hue, rnd); else paintLava(tc, R * 0.45, (p.hue + 40) % 360, rnd);
+        limbLight(tc, R * 0.45);
+        tc.restore();
+        atmoRim(tc, R * 0.45, p.hue + tw * 40);
+        p.twins.push(TL);
+      }
+    }
+  }
+  function drawSprite(L, x, y, scale) {
+    var s = scale || 1;
+    var half = L.half * s;
+    ctx.drawImage(L.cv, x - half, y - half, half * 2, half * 2);
+  }
+  // ---------------------------------------------------------------- planet species metadata
+  function makeVis() {
+    var s = score;
+    var pool = ["basic", "basic"];
+    if (s >= 4)  pool.push("ringed", "cratered");
+    if (s >= 8)  pool.push("banded", "pulse");
+    if (s >= 12) pool.push("lava", "ice");
+    if (s >= 16) pool.push("binary");
+    if (s >= 20) pool.push("eye", "glitch");
+    var idx;
+    if (pool.length > 2 && Math.random() < Math.min(0.25 + s * 0.015, 0.7)) {
+      idx = pool.length - 1 - Math.floor(Math.random() * Math.min(4, pool.length - 2));
+    } else {
+      idx = Math.floor(Math.random() * pool.length);
+    }
+    var vis = { type: pool[idx], tilt: Math.random() * 0.9 - 0.45, ph: Math.random() * 6.28, moons: [] };
+    var moonChance = s >= 6 ? Math.min(0.15 + s * 0.015, 0.55) : 0;
+    if (Math.random() < moonChance) {
+      var mc = 1 + (Math.random() < 0.3 ? 1 : 0);
+      for (var m = 0; m < mc; m++) {
+        vis.moons.push({
+          d: CFG.planetR + 16 + m * 13 + Math.random() * 6,
+          r: 3.5 + Math.random() * 3,
+          sp: (0.7 + Math.random() * 1.1) * (Math.random() < 0.5 ? -1 : 1),
+          ph: Math.random() * 6.28
+        });
+      }
+    }
+    return vis;
+  }
+  function makePlanet(x, y, hue) {
+    var p = { x: x, y: y, hx: x, hy: y, hue: hue, phase: Math.random() * 6.28, bob: 0, used: false, vis: makeVis() };
+    bakePlanet(p);
+    return p;
+  }
+  // ---------------------------------------------------------------- sky furniture
+  function bakeGalaxy() {
+    var L = newLayer(120);
+    var c = L.c;
+    var rnd = mulberry(42);
+    c.rotate(0.5);
+    for (var arm = 0; arm < 2; arm++) {
+      for (var i = 0; i < 160; i++) {
+        var t3 = i / 160;
+        var a = arm * 3.1416 + t3 * 4.4;
+        var r = 6 + t3 * 100;
+        var jx = (rnd() - 0.5) * 14 * (1 - t3 * 0.5);
+        var jy = (rnd() - 0.5) * 8;
+        c.globalAlpha = (1 - t3) * 0.24;
+        c.fillStyle = rnd() < 0.25 ? "hsl(280,80%,80%)" : "hsl(200,80%,88%)";
+        c.fillRect(Math.cos(a) * r + jx, Math.sin(a) * r * 0.45 + jy, 1.6, 1.6);
+      }
+    }
+    var g = c.createRadialGradient(0, 0, 0, 0, 0, 26);
+    g.addColorStop(0, "rgba(255,240,220,0.5)");
+    g.addColorStop(1, "rgba(255,240,220,0)");
+    c.globalAlpha = 1;
+    c.fillStyle = g;
+    c.beginPath(); c.arc(0, 0, 26, 0, 6.2832); c.fill();
+    galaxySpr = L;
+  }
+  // ================================================================
+  //  INFINITE SKY — deterministic chunks, still stars, constellations
+  //  New patterns generate as you travel; fly back and they're identical.
+  // ================================================================
+  var CHUNK = 620;
+  var skyCache = {}, skyCacheN = 0;
+  var SKY_LAYERS = [
+    { d: 0.15, n: 68, rMax: 0.9,  aBase: 0.3 },                  // deep dust
+    { d: 0.3,  n: 46, rMax: 1.25, aBase: 0.45 },                 // mid field (constellations live here)
+    { d: 0.5,  n: 24, rMax: 1.7,  aBase: 0.62 }                  // near field
+  ];
+  var RARE_D = 0.22;                                             // parallax depth of rare sky objects
+  var MW_ANG = -0.34;                                            // Milky Way band angle
+  var MW_SIN = Math.sin(MW_ANG), MW_COS = Math.cos(MW_ANG);
+  function chunkHash(cx, cy, l) {
+    var h = (cx * 73856093) ^ (cy * 19349663) ^ ((l + 1) * 83492791);
+    return (h ^ (h >>> 13)) >>> 0;
+  }
+  function mwDist(x, y) { return Math.abs(x * MW_SIN - y * MW_COS + 900); }
+  function genChunk(l, cx, cy) {
+    var rnd = mulberry(chunkHash(cx, cy, l));
+    var bx = cx * CHUNK, by = cy * CHUNK;
+    var L = SKY_LAYERS[l];
+    var ch = { stars: [], cons: null, cluster: null, dust: [] };
+    // Milky Way density boost
+    var md = mwDist(bx + CHUNK / 2, by + CHUNK / 2);
+    var boost = md < 460 ? 1 + (1 - md / 460) * 1.9 : 1;
+    var n = Math.round(L.n * boost);
+    for (var i = 0; i < n; i++) {
+      var tint = rnd();
+      ch.stars.push({
+        x: bx + rnd() * CHUNK, y: by + rnd() * CHUNK,
+        r: 0.3 + rnd() * L.rMax,
+        a: L.aBase * (0.5 + rnd() * 0.5),
+        col: tint < 0.1 ? "255,196,160" : (tint < 0.2 ? "180,195,255" : "185,215,255"),
+        fl: l === 2 && rnd() < 0.03 ? 3 + rnd() * 3 : 0           // rare 4-point flare stars
+      });
+    }
+    if (boost > 1.6) {
+      for (var d3 = 0; d3 < 3; d3++) {
+        ch.dust.push({ x: bx + rnd() * CHUNK, y: by + rnd() * CHUNK, r: 90 + rnd() * 130, a: 0.03 + rnd() * 0.025 });
+      }
+    }
+    // constellation — a still pattern of bright linked stars
+    if (l === 1 && rnd() < 0.72) {
+      var cs = [], links = [];
+      var px = bx + 90 + rnd() * (CHUNK - 180);
+      var py = by + 90 + rnd() * (CHUNK - 180);
+      var ang = rnd() * 6.2832;
+      var cn = 5 + Math.floor(rnd() * 5);
+      for (var s4 = 0; s4 < cn; s4++) {
+        cs.push({ x: px, y: py, r: 1.5 + rnd() * 1.1 });
+        if (s4 > 0) links.push([s4 - 1, s4]);
+        if (s4 > 1 && rnd() < 0.22) links.push([s4 - 2, s4]);     // occasional branch
+        ang += (rnd() - 0.5) * 2.0;
+        px += Math.cos(ang) * (58 + rnd() * 74);
+        py += Math.sin(ang) * (58 + rnd() * 74);
+      }
+      ch.cons = { stars: cs, links: links };
+    }
+    // open cluster — a sparkling clump
+    if (l === 2 && rnd() < 0.14) {
+      var cl = { x: bx + rnd() * CHUNK, y: by + rnd() * CHUNK, pts: [] };
+      var cnum = 22 + Math.floor(rnd() * 18);
+      for (var c5 = 0; c5 < cnum; c5++) {
+        var ca5 = rnd() * 6.2832, cd5 = Math.pow(rnd(), 0.6) * 34;
+        cl.pts.push({ x: Math.cos(ca5) * cd5, y: Math.sin(ca5) * cd5, r: 0.4 + rnd() * 0.9, a: 0.3 + rnd() * 0.5 });
+      }
+      ch.cluster = cl;
+    }
+    return ch;
+  }
+  function genRareChunk(cx, cy) {
+    var rnd = mulberry(chunkHash(cx, cy, 7));
+    if (rnd() >= 0.075) return { none: true };
+    var types = ["pulsar", "blackhole", "redgiant", "aurora"];
+    return {
+      type: types[Math.floor(rnd() * types.length)],
+      x: cx * CHUNK + 80 + rnd() * (CHUNK - 160),
+      y: cy * CHUNK + 80 + rnd() * (CHUNK - 160),
+      ph: rnd() * 6.28,
+      hue: 170 + rnd() * 140
+    };
+  }
+  function getChunk(l, cx, cy) {
+    var k = l + ":" + cx + ":" + cy;
+    var c = skyCache[k];
+    if (!c) {
+      c = l === 7 ? genRareChunk(cx, cy) : genChunk(l, cx, cy);
+      if (skyCacheN > 140) { skyCache = {}; skyCacheN = 0; }
+      skyCache[k] = c; skyCacheN++;
+    }
+    return c;
+  }
+  function eachVisibleChunk(d, fn) {
+    var ox = cam.x * d, oy = cam.y * d;
+    var x0 = Math.floor((ox - 70) / CHUNK), x1 = Math.floor((ox + W + 70) / CHUNK);
+    var y0 = Math.floor((oy - 70) / CHUNK), y1 = Math.floor((oy + H + 70) / CHUNK);
+    for (var cy2 = y0; cy2 <= y1; cy2++) {
+      for (var cx2 = x0; cx2 <= x1; cx2++) fn(cx2, cy2, ox, oy);
+    }
+  }
+  function drawSky() {
+    // deep haze of the Milky Way band first, then stars near to far
+    for (var l = 0; l < SKY_LAYERS.length; l++) {
+      (function (li) {
+        var d = SKY_LAYERS[li].d;
+        eachVisibleChunk(d, function (cx2, cy2, ox, oy) {
+          var ch = getChunk(li, cx2, cy2);
+          var i2;
+          for (i2 = 0; i2 < ch.dust.length; i2++) {
+            var du = ch.dust[i2];
+            var dg = ctx.createRadialGradient(du.x - ox, du.y - oy, 0, du.x - ox, du.y - oy, du.r);
+            dg.addColorStop(0, "rgba(215,220,255," + du.a + ")");
+            dg.addColorStop(1, "rgba(215,220,255,0)");
+            ctx.fillStyle = dg;
+            ctx.fillRect(du.x - ox - du.r, du.y - oy - du.r, du.r * 2, du.r * 2);
+          }
+          for (i2 = 0; i2 < ch.stars.length; i2++) {
+            var s5 = ch.stars[i2];
+            var sx5 = s5.x - ox, sy5 = s5.y - oy;
+            ctx.fillStyle = "rgba(" + s5.col + "," + s5.a + ")";
+            ctx.fillRect(sx5, sy5, s5.r, s5.r);
+            if (s5.fl) {
+              ctx.strokeStyle = "rgba(" + s5.col + "," + (s5.a * 0.7) + ")";
+              ctx.lineWidth = 0.8;
+              ctx.beginPath();
+              ctx.moveTo(sx5 - s5.fl, sy5); ctx.lineTo(sx5 + s5.fl, sy5);
+              ctx.moveTo(sx5, sy5 - s5.fl); ctx.lineTo(sx5, sy5 + s5.fl);
+              ctx.stroke();
+            }
+          }
+          if (ch.cluster) {
+            var cl2 = ch.cluster;
+            var clx = cl2.x - ox, cly = cl2.y - oy;
+            var cg2 = ctx.createRadialGradient(clx, cly, 0, clx, cly, 40);
+            cg2.addColorStop(0, "rgba(200,220,255,0.08)");
+            cg2.addColorStop(1, "rgba(200,220,255,0)");
+            ctx.fillStyle = cg2;
+            ctx.fillRect(clx - 40, cly - 40, 80, 80);
+            for (i2 = 0; i2 < cl2.pts.length; i2++) {
+              var cp = cl2.pts[i2];
+              ctx.fillStyle = "rgba(210,230,255," + cp.a + ")";
+              ctx.fillRect(clx + cp.x, cly + cp.y, cp.r, cp.r);
+            }
+          }
+          if (ch.cons) {
+            var cn2 = ch.cons;
+            ctx.strokeStyle = "rgba(150,195,255,0.13)";
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            for (i2 = 0; i2 < cn2.links.length; i2++) {
+              var la2 = cn2.stars[cn2.links[i2][0]], lb2 = cn2.stars[cn2.links[i2][1]];
+              ctx.moveTo(la2.x - ox, la2.y - oy);
+              ctx.lineTo(lb2.x - ox, lb2.y - oy);
+            }
+            ctx.stroke();
+            for (i2 = 0; i2 < cn2.stars.length; i2++) {
+              var st5 = cn2.stars[i2];
+              var stx = st5.x - ox, sty = st5.y - oy;
+              ctx.fillStyle = "rgba(225,240,255,0.28)";
+              ctx.beginPath(); ctx.arc(stx, sty, st5.r * 2.4, 0, 6.2832); ctx.fill();
+              ctx.fillStyle = "rgba(235,248,255,0.95)";
+              ctx.beginPath(); ctx.arc(stx, sty, st5.r, 0, 6.2832); ctx.fill();
+            }
+          }
+        });
+      })(l);
+    }
+    // rare wonders on their own deep layer
+    eachVisibleChunk(RARE_D, function (cx2, cy2, ox, oy) {
+      var rc = getChunk(7, cx2, cy2);
+      if (rc.none) return;
+      var rx2 = rc.x - ox, ry2 = rc.y - oy;
+      if (rc.type === "pulsar") {
+        var pf = Math.pow(Math.max(0, Math.sin(T * 5 + rc.ph)), 8);
+        var beamA = T * 0.5 + rc.ph;
+        ctx.globalAlpha = 0.25 + pf * 0.7;
+        ctx.strokeStyle = "rgba(200,230,255,0.5)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(rx2 - Math.cos(beamA) * 26, ry2 - Math.sin(beamA) * 26);
+        ctx.lineTo(rx2 + Math.cos(beamA) * 26, ry2 + Math.sin(beamA) * 26);
+        ctx.stroke();
+        ctx.fillStyle = "#eaf6ff";
+        ctx.beginPath(); ctx.arc(rx2, ry2, 1.6 + pf * 2.4, 0, 6.2832); ctx.fill();
+        ctx.globalAlpha = 1;
+      } else if (rc.type === "blackhole") {
+        var bg2 = ctx.createRadialGradient(rx2, ry2, 6, rx2, ry2, 30);
+        bg2.addColorStop(0, "rgba(255,180,110,0.5)");
+        bg2.addColorStop(0.5, "rgba(255,140,90,0.14)");
+        bg2.addColorStop(1, "rgba(255,140,90,0)");
+        ctx.fillStyle = bg2;
+        ctx.save();
+        ctx.translate(rx2, ry2);
+        ctx.rotate(rc.ph + T * 0.18);
+        ctx.scale(1, 0.42);
+        ctx.beginPath(); ctx.arc(0, 0, 30, 0, 6.2832); ctx.fill();
+        ctx.restore();
+        ctx.fillStyle = "#000000";
+        ctx.beginPath(); ctx.arc(rx2, ry2, 8, 0, 6.2832); ctx.fill();
+        ctx.strokeStyle = "rgba(255,230,200,0.85)";
+        ctx.lineWidth = 1.3;
+        ctx.beginPath(); ctx.arc(rx2, ry2, 9.5, 0, 6.2832); ctx.stroke();
+      } else if (rc.type === "redgiant") {
+        var rg2 = ctx.createRadialGradient(rx2, ry2, 0, rx2, ry2, 44);
+        var flick = 0.42 + Math.sin(T * 2.2 + rc.ph) * 0.05;
+        rg2.addColorStop(0, "rgba(255,150,70," + flick + ")");
+        rg2.addColorStop(0.4, "rgba(255,110,50,0.2)");
+        rg2.addColorStop(1, "rgba(255,110,50,0)");
+        ctx.fillStyle = rg2;
+        ctx.fillRect(rx2 - 44, ry2 - 44, 88, 88);
+        ctx.fillStyle = "rgba(255,190,120,0.9)";
+        ctx.beginPath(); ctx.arc(rx2, ry2, 7, 0, 6.2832); ctx.fill();
+      } else if (rc.type === "aurora") {
+        ctx.fillStyle = "hsl(" + rc.hue + ",40%,26%)";
+        ctx.beginPath(); ctx.arc(rx2, ry2, 10, 0, 6.2832); ctx.fill();
+        for (var au = 0; au < 3; au++) {
+          var auA = 0.35 - au * 0.09;
+          ctx.strokeStyle = au === 1 ? "rgba(255,120,210," + auA + ")" : "rgba(110,255,170," + auA + ")";
+          ctx.lineWidth = 2 - au * 0.4;
+          ctx.beginPath();
+          for (var ax2 = -12; ax2 <= 12; ax2 += 3) {
+            var ay2 = -12 - au * 3 + Math.sin(T * 1.6 + rc.ph + ax2 * 0.4 + au) * 2.2;
+            if (ax2 === -12) ctx.moveTo(rx2 + ax2, ry2 + ay2); else ctx.lineTo(rx2 + ax2, ry2 + ay2);
+          }
+          ctx.stroke();
+        }
+      }
+    });
+  }
+  function makeStars() {
+    nebulae = [];
+    for (var n = 0; n < 6; n++) {
+      nebulae.push({
+        x: Math.random() * 2200,
+        y: Math.random() * 1800,
+        r: 180 + Math.random() * 240,
+        hue: 170 + Math.random() * 140,
+        d: 0.1 + Math.random() * 0.06
+      });
+    }
+    asteroids = [];
+    for (var a2 = 0; a2 < 9; a2++) {
+      var verts = [];
+      var vr = 2.5 + Math.random() * 4;
+      for (var v3 = 0; v3 < 7; v3++) verts.push(vr * (0.7 + Math.random() * 0.6));
+      asteroids.push({
+        x: Math.random() * 2200, y: Math.random() * 1800,
+        d: 0.45 + Math.random() * 0.2,
+        rot: Math.random() * 6.28,
+        rsp: (Math.random() - 0.5) * 0.8,
+        verts: verts
+      });
+    }
+    farPlanets = [];
+    for (var fp = 0; fp < 6; fp++) {
+      farPlanets.push({
+        x: Math.random() * 2200, y: Math.random() * 1800,
+        d: 0.16 + Math.random() * 0.1,
+        r: 5 + Math.random() * 6,
+        hue: 170 + Math.random() * 140,
+        ringed: Math.random() < 0.5
+      });
+    }
+  }
+  // ---------------------------------------------------------------- run control
+  function spawnNext(from) {
+    var spread = Math.min(0.55 + score * 0.02, 1.0);
+    var a = (Math.random() * 2 - 1) * spread;
+    var gap = RC.gapMin + Math.random() * (RC.gapMax - RC.gapMin) + Math.min(score * 4, 90);
+    var hue = 170 + Math.random() * 140;
+    var nx = from.x + Math.cos(a) * gap, ny = from.y + Math.sin(a) * gap;
+    planets.push(makePlanet(nx, ny, hue));
+    if (planets.length > 7) planets.shift();
+    // collectible stars scattered along the likely flight path (classic + nova)
+    if (MODE !== "level") {
+      var nStars = Math.random() < 0.6 ? 1 + (Math.random() < 0.35 ? 1 : 0) : 0;
+      for (var si2 = 0; si2 < nStars; si2++) {
+        var tt = 0.3 + Math.random() * 0.4;
+        var perpA = a + 1.5708;
+        var off = (Math.random() * 2 - 1) * 34;
+        pickups.push({
+          x: from.x + Math.cos(a) * gap * tt + Math.cos(perpA) * off,
+          y: from.y + Math.sin(a) * gap * tt + Math.sin(perpA) * off,
+          ph: Math.random() * 6.28
+        });
+      }
+      if (pickups.length > 12) pickups.shift();
+    }
+    // black holes drift near the route once runs get deep
+    var allowHoles = (MODE === "level") ? !!RC.holesOn : score >= 8;
+    if (allowHoles && Math.random() < Math.min(0.14 + score * 0.004, 0.3)) {
+      var hpA = a + 1.5708;
+      var hOff = (50 + Math.random() * 70) * (Math.random() < 0.5 ? -1 : 1);
+      var hx2 = from.x + Math.cos(a) * gap * 0.5 + Math.cos(hpA) * hOff;
+      var hy2 = from.y + Math.sin(a) * gap * 0.5 + Math.sin(hpA) * hOff;
+      var safe = true;
+      for (var hp2 = 0; hp2 < planets.length; hp2++) {
+        if (Math.hypot(hx2 - planets[hp2].x, hy2 - planets[hp2].y) < 135) { safe = false; break; }
+      }
+      if (safe) {
+        holes.push({ x: hx2, y: hy2, r: 18, ph: Math.random() * 6.28 });
+        if (holes.length > 4) holes.shift();
+      }
+    }
+  }
+  function startRun(mode, ix) {
+    MODE = mode; levelIx = ix || 0;
+    RC = {};
+    for (var k in CFG) RC[k] = CFG[k];
+    RC.stormAmp = 46; RC.fuseFix = 0;
+    if (mode === "level") {
+      var mod = LEVELS[levelIx].mod;
+      for (var mk in mod) RC[mk] = mod[mk];
+    }
+    menuEl.classList.remove("show");
+    levelsEl.classList.remove("show");
+    overlay.classList.remove("show");
+    hudEl.classList.add("on");
+    document.getElementById("ctrls").classList.add("on");
+    if (paused) setPaused(false);
+    if (mode === "level") {
+      modeTag.textContent = "L" + (levelIx + 1) + " · " + LEVELS[levelIx].name;
+      bestEl.textContent = "TARGET " + LEVELS[levelIx].jumps;
+    } else if (mode === "nova") {
+      modeTag.textContent = "SUPERNOVA";
+      bestEl.textContent = "BEST " + bestNova;
+    } else {
+      modeTag.textContent = "";
+      bestEl.textContent = "BEST " + best;
+    }
+    reset();
+  }
+  function reset() {
+    planets = [];
+    score = 0;
+    var first = makePlanet(0, 0, 190);
+    planets.push(first);
+    spawnNext(first);
+    spawnNext(planets[planets.length - 1]);
+    currentPlanet = first; lastPlanet = null; clearedLast = true;
+    orbitR = 70; angle = 0; dir = 1;
+    shake = 0; levelCleared = false; dotGone = false;
+    trail = []; sparks = [];
+    debris = []; shockRings = [];
+    pickups = []; holes = []; floats = [];
+    expT = 0; explodingP = null; bannerText = ""; bannerT = 0; emberAcc = 0;
+    if (MODE === "nova") { fuseMax = 3.9; fuseT = fuseMax; }
+    else if (RC.fuseFix) { fuseMax = RC.fuseFix; fuseT = fuseMax; }
+    else { fuseMax = 0; fuseT = 0; }
+    placeOnOrbit();
+    cam.x = dot.x; cam.y = dot.y;
+    updateScoreHud();
+    state = STATE.ORBIT;
+  }
+  function updateScoreHud() {
+    if (MODE === "level") scoreEl.textContent = score + "/" + LEVELS[levelIx].jumps;
+    else scoreEl.textContent = score;
+  }
+  function placeOnOrbit() {
+    dot.x = currentPlanet.x + Math.cos(angle) * orbitR;
+    dot.y = currentPlanet.y + Math.sin(angle) * orbitR;
+  }
+  function goMenu() {
+    state = STATE.MENU;
+    overlay.classList.remove("show");
+    levelsEl.classList.remove("show");
+    hudEl.classList.remove("on");
+    document.getElementById("ctrls").classList.remove("on");
+    if (paused) paused = false;
+    document.getElementById("pauseUI").classList.remove("show");
+    menuStats.textContent = "CLASSIC " + best + " · NOVA " + bestNova;
+    menuEl.classList.add("show");
+  }
+  function buildLevelGrid() {
+    var grid = document.getElementById("lvlGrid");
+    grid.innerHTML = "";
+    for (var i = 0; i < LEVELS.length; i++) {
+      var b = document.createElement("button");
+      var unlocked = i <= lvlMax;
+      b.className = "lvlbtn" + (i < lvlMax ? " done" : "") + (unlocked ? "" : " locked");
+      b.innerHTML = "<span class='n'>" + (i + 1) + "</span><span class='nm'>" + (unlocked ? LEVELS[i].name : "LOCKED") + "</span>";
+      if (unlocked) {
+        (function (ix) {
+          b.addEventListener("click", function (e) { e.stopPropagation(); startRun("level", ix); });
+        })(i);
+      }
+      grid.appendChild(b);
+    }
+  }
+  // ---------------------------------------------------------------- input
+  function press() {
+    if (state === STATE.ORBIT) release();
+    else if (state === STATE.BOOT && bootT > 0.9) bootT = 99;
+  }
+  canvas.addEventListener("pointerdown", function (e) { e.preventDefault(); audioInit(); audioResume(); press(); });
+  document.getElementById("btnSound").addEventListener("click", function (e) {
+    e.stopPropagation(); audioInit(); audioResume(); setMuted(!muted); if (!muted) sfx.tick();
+  });
+  document.getElementById("btnPause").addEventListener("click", function (e) {
+    e.stopPropagation();
+    if ((state === STATE.ORBIT || state === STATE.FLY) && !paused) setPaused(true);
+  });
+  document.getElementById("btnResume").addEventListener("click", function (e) { e.stopPropagation(); sfx.tick(); setPaused(false); });
+  document.getElementById("btnPauseMenu").addEventListener("click", function (e) { e.stopPropagation(); sfx.tick(); setPaused(false); goMenu(); });
+  function setPaused(pz) {
+    paused = pz;
+    var pu = document.getElementById("pauseUI");
+    if (pz) { pu.classList.add("show"); sfx.tick(); }
+    else pu.classList.remove("show");
+  }
+  overlay.addEventListener("pointerdown", function (e) {
+    if (e.target === primaryBtn || e.target === menuBtn) return;
+    e.preventDefault(); primaryAction();
+  });
+  primaryBtn.addEventListener("click", function (e) { e.stopPropagation(); primaryAction(); });
+  menuBtn.addEventListener("click", function (e) { e.stopPropagation(); goMenu(); });
+  document.getElementById("btnEndless").addEventListener("click", function () { audioInit(); audioResume(); sfx.tick(); startRun("endless", 0); });
+  document.getElementById("btnNova").addEventListener("click", function () { audioInit(); audioResume(); sfx.tick(); startRun("nova", 0); });
+  document.getElementById("btnLevels").addEventListener("click", function () {
+    buildLevelGrid();
+    menuEl.classList.remove("show");
+    levelsEl.classList.add("show");
+  });
+  document.getElementById("btnLvlBack").addEventListener("click", function () {
+    levelsEl.classList.remove("show");
+    menuEl.classList.add("show");
+  });
+  function primaryAction() {
+    if (levelCleared) {
+      if (levelIx + 1 < LEVELS.length) startRun("level", levelIx + 1);
+      else goMenu();
+    } else {
+      startRun(MODE, levelIx);
+    }
+  }
+  window.addEventListener("keydown", function (e) {
+    if (e.code === "Space" || e.code === "Enter") {
+      e.preventDefault();
+      if (state === STATE.DEAD) primaryAction();
+      else if (state === STATE.MENU) startRun("endless", 0);
+      else press();
+    }
+    if (e.code === "Escape" && (state === STATE.ORBIT || state === STATE.FLY || state === STATE.DEAD)) goMenu();
+    if (e.code === "KeyP" && (state === STATE.ORBIT || state === STATE.FLY)) setPaused(!paused);
+  });
+  document.addEventListener("gesturestart", function (e) { e.preventDefault(); });
+  document.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+  function release() {
+    var rx = Math.cos(angle), ry = Math.sin(angle);
+    flyX = -ry * dir; flyY = rx * dir;
+    sfx.release();
+    lastPlanet = currentPlanet; clearedLast = false; currentPlanet = null;
+    // deep nova runs: the planet you abandon detonates behind you
+    if (MODE === "nova" && score >= 6 && lastPlanet && lastPlanet.used && !lastPlanet.boomAt) {
+      lastPlanet.boomAt = T + 2.0;
+    }
+    state = STATE.FLY;
+  }
+  function capture(p, d) {
+    currentPlanet = p;
+    orbitR = Math.max(RC.minOrbitR, Math.min(d, RC.captureR - 6));
+    angle = Math.atan2(dot.y - p.y, dot.x - p.x);
+    var cross = (dot.x - p.x) * flyY - (dot.y - p.y) * flyX;
+    dir = cross >= 0 ? 1 : -1;
+    state = STATE.ORBIT;
+    placeOnOrbit();
+    if (!p.used) {
+      p.used = true;
+      score++;
+      updateScoreHud();
+      if (MODE === "endless" && score > best) { best = score; bestEl.textContent = "BEST " + best; save("orbitjump_best", best); }
+      if (MODE === "nova" && score > bestNova) { bestNova = score; bestEl.textContent = "BEST " + bestNova; save("orbitjump_bestnova", bestNova); }
+      spawnNext(p);
+      shake = 7;
+      burst(p.hue);
+      sfx.capture(score);
+      if (fuseMax) {
+        if (MODE === "nova") fuseMax = Math.max(2.0, 3.9 - score * 0.06);   // ticks down harder the deeper you go
+        fuseT = fuseMax;
+      }
+      if (MODE === "nova" && NOVA_BANNERS[score]) { bannerText = NOVA_BANNERS[score]; bannerT = 2.2; }
+      if (MODE === "level" && score >= LEVELS[levelIx].jumps) levelClear();
+    }
+  }
+  function burst(hue) {
+    for (var i = 0; i < 14; i++) {
+      var a = Math.random() * 6.28, s = 60 + Math.random() * 130;
+      sparks.push({ x: dot.x, y: dot.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 1, hue: hue });
+    }
+  }
+  function bigBurst(hue) {
+    for (var i = 0; i < 40; i++) {
+      var a = Math.random() * 6.28, s = 90 + Math.random() * 260;
+      sparks.push({ x: dot.x, y: dot.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 1.4, hue: hue });
+    }
+  }
+  // ---------------------------------------------------------------- planet destruction
+  function spawnDebris(p, big) {
+    var n = big ? 16 : 9;
+    for (var i = 0; i < n; i++) {
+      var a = Math.random() * 6.28;
+      var s = (big ? 120 : 70) + Math.random() * (big ? 260 : 160);
+      debris.push({
+        x: p.x + Math.cos(a) * CFG.planetR * 0.5,
+        y: p.y + Math.sin(a) * CFG.planetR * 0.5,
+        vx: Math.cos(a) * s, vy: Math.sin(a) * s,
+        rot: Math.random() * 6.28, rsp: (Math.random() - 0.5) * 9,
+        size: (big ? 4 : 2.5) + Math.random() * (big ? 7 : 4),
+        hue: p.hue, life: (big ? 1.6 : 1.1) + Math.random() * 0.5
+      });
+    }
+    for (var e2 = 0; e2 < (big ? 30 : 14); e2++) {
+      var ea = Math.random() * 6.28, es = 80 + Math.random() * (big ? 320 : 180);
+      sparks.push({ x: p.x, y: p.y, vx: Math.cos(ea) * es, vy: Math.sin(ea) * es, life: 1.3, hue: p.hue });
+    }
+    shockRings.push({ x: p.x, y: p.y, t: 0, big: !!big });
+    if (big) shockRings.push({ x: p.x, y: p.y, t: -0.18, big: true });   // second delayed wave
+  }
+  function startExplode(p) {
+    state = STATE.EXPLODE;
+    expT = 0;
+    explodingP = p;
+    dotGone = true;
+    shake = 20;
+    sfx.boomBig();
+  }
+  function miniExplode(p) {
+    p.exploded = true;
+    spawnDebris(p, false);
+    shake = Math.max(shake, 8);
+    sfx.boomSmall();
+  }
+  function die(reason) {
+    state = STATE.DEAD;
+    levelCleared = false;
+    if (reason !== "nova") sfx.drift();
+    ovTitle.textContent = reason === "nova" ? "SUPERNOVA" : (reason === "hole" ? "CONSUMED" : "DRIFTED");
+    if (reason === "nova") {
+      msgEl.textContent = "Your planet went nova — " + score + (score === 1 ? " jump." : " jumps.");
+    } else if (reason === "hole") {
+      msgEl.textContent = "The black hole took you — " + score + (score === 1 ? " jump." : " jumps.");
+    } else if (MODE === "level") {
+      msgEl.textContent = "Drifted at " + score + "/" + LEVELS[levelIx].jumps + " — " + LEVELS[levelIx].name + ".";
+    } else {
+      msgEl.textContent = "Drifted into the void — " + score + (score === 1 ? " jump." : " jumps.");
+    }
+    deadBestEl.textContent = MODE === "nova" ? "BEST " + bestNova : (MODE === "level" ? "L" + (levelIx + 1) + " · " + LEVELS[levelIx].name : "BEST " + best);
+    primaryBtn.textContent = "TAP TO RETRY";
+    overlay.classList.add("show");
+  }
+  function levelClear() {
+    state = STATE.DEAD;
+    levelCleared = true;
+    if (levelIx >= lvlMax) { lvlMax = levelIx + 1; save("orbitjump_lvlmax", lvlMax); }
+    shake = 10;
+    bigBurst(140);
+    sfx.clear();
+    ovTitle.textContent = "CLEAR";
+    msgEl.textContent = LEVELS[levelIx].name + " complete — " + LEVELS[levelIx].jumps + " jumps.";
+    deadBestEl.textContent = (levelIx + 1 < LEVELS.length) ? "NEXT: " + LEVELS[levelIx + 1].name : "ALL LEVELS CLEARED";
+    primaryBtn.textContent = (levelIx + 1 < LEVELS.length) ? "NEXT LEVEL" : "MENU";
+    overlay.classList.add("show");
+  }
+  // ---------------------------------------------------------------- background life
+  function bgTick(dt) {
+    meteorNext -= dt;
+    if (meteorNext <= 0) {
+      // sometimes a lone meteor, sometimes a small shower
+      var burst2 = Math.random() < 0.25 ? 3 + Math.floor(Math.random() * 3) : 1;
+      meteorNext = 2.5 + Math.random() * 4.5;
+      if (MODE === "nova" && score >= 14) meteorNext *= 0.45;     // the sky rains harder late-run
+      for (var mb = 0; mb < burst2; mb++) {
+        var fromTop = Math.random() < 0.6;
+        var mx = (fromTop ? Math.random() * W : W + 30) + mb * 40;
+        var my = (fromTop ? -30 : Math.random() * H * 0.6) - mb * 30;
+        var sp = 480 + Math.random() * 420;
+        var ma = 2.2 + Math.random() * 0.7;
+        meteors.push({ x: mx, y: my, vx: Math.cos(ma) * sp, vy: Math.sin(ma) * sp, life: 1 });
+      }
+    }
+    satNext -= dt;
+    if (satNext <= 0) {
+      satNext = 14 + Math.random() * 14;
+      var fromLeft = Math.random() < 0.5;
+      sats.push({
+        x: fromLeft ? -40 : W + 40,
+        y: 40 + Math.random() * H * 0.5,
+        vx: (fromLeft ? 1 : -1) * (26 + Math.random() * 30),
+        rot: Math.random() * 0.6 - 0.3,
+        ph: Math.random() * 6.28,
+        station: Math.random() < 0.25
+      });
+    }
+    novaNext -= dt;
+    if (novaNext <= 0) {
+      novaNext = 16 + Math.random() * 20;
+      novas.push({ x: Math.random() * W, y: Math.random() * H * 0.8, t: 0 });
+    }
+    cometNext -= dt;
+    if (cometNext <= 0) {
+      cometNext = 26 + Math.random() * 22;
+      var cLeft = Math.random() < 0.5;
+      comets.push({
+        x: cLeft ? -60 : W + 60,
+        y: 30 + Math.random() * H * 0.4,
+        vx: (cLeft ? 1 : -1) * (46 + Math.random() * 30),
+        vy: 12 + Math.random() * 14,
+        life: 14
+      });
+    }
+    var i;
+    for (i = meteors.length - 1; i >= 0; i--) {
+      var m = meteors[i];
+      m.x += m.vx * dt; m.y += m.vy * dt; m.life -= dt * 0.55;
+      if (m.life <= 0 || m.x < -80 || m.y > H + 80) meteors.splice(i, 1);
+    }
+    for (i = sats.length - 1; i >= 0; i--) {
+      var s = sats[i];
+      s.x += s.vx * dt;
+      if (s.x < -80 || s.x > W + 80) sats.splice(i, 1);
+    }
+    for (i = novas.length - 1; i >= 0; i--) {
+      var n = novas[i];
+      n.t += dt;
+      if (n.t > 1.7) novas.splice(i, 1);
+    }
+    for (i = comets.length - 1; i >= 0; i--) {
+      var co = comets[i];
+      co.x += co.vx * dt; co.y += co.vy * dt; co.life -= dt;
+      if (co.life <= 0 || co.x < -120 || co.x > W + 120) comets.splice(i, 1);
+    }
+    for (i = 0; i < asteroids.length; i++) asteroids[i].rot += asteroids[i].rsp * dt;
+  }
+  function wrapX(x, d) { return ((x - cam.x * d) % 2200 + 2200) % 2200 - 300; }
+  function wrapY(y, d) { return ((y - cam.y * d) % 1800 + 1800) % 1800 - 500; }
+  function drawBackdrop() {
+    ctx.fillStyle = "#05060e";
+    ctx.fillRect(0, 0, W, H);
+    // distant galaxy
+    if (galaxySpr) {
+      var gx = wrapX(galaxyPos.x, 0.06), gy = wrapY(galaxyPos.y, 0.06);
+      ctx.globalAlpha = 0.85;
+      drawSprite(galaxySpr, gx, gy, 1);
+      ctx.globalAlpha = 1;
+    }
+    // nebulae
+    for (var nb = 0; nb < nebulae.length; nb++) {
+      var neb = nebulae[nb];
+      var nx = wrapX(neb.x, neb.d), ny = wrapY(neb.y, neb.d);
+      var ng = ctx.createRadialGradient(nx, ny, 0, nx, ny, neb.r);
+      ng.addColorStop(0, "hsla(" + neb.hue + ",90%,60%,0.1)");
+      ng.addColorStop(1, "hsla(" + neb.hue + ",90%,60%,0)");
+      ctx.fillStyle = ng;
+      ctx.fillRect(nx - neb.r, ny - neb.r, neb.r * 2, neb.r * 2);
+    }
+    // far background planets — silhouettes of other systems
+    for (var fp = 0; fp < farPlanets.length; fp++) {
+      var f2 = farPlanets[fp];
+      var fx = wrapX(f2.x, f2.d), fy = wrapY(f2.y, f2.d);
+      ctx.globalAlpha = 0.5;
+      ctx.fillStyle = "hsl(" + f2.hue + ",45%,30%)";
+      ctx.beginPath(); ctx.arc(fx, fy, f2.r, 0, 6.2832); ctx.fill();
+      ctx.fillStyle = "hsla(" + f2.hue + ",60%,55%,0.5)";
+      ctx.beginPath(); ctx.arc(fx - f2.r * 0.25, fy - f2.r * 0.25, f2.r * 0.55, 0, 6.2832); ctx.fill();
+      if (f2.ringed) {
+        ctx.strokeStyle = "hsla(" + f2.hue + ",60%,60%,0.45)";
+        ctx.lineWidth = 1;
+        ctx.save(); ctx.translate(fx, fy); ctx.rotate(-0.4); ctx.scale(1, 0.3);
+        ctx.beginPath(); ctx.arc(0, 0, f2.r * 1.9, 0, 6.2832); ctx.stroke();
+        ctx.restore();
+      }
+      ctx.globalAlpha = 1;
+    }
+    // the infinite still sky — thousands of fixed stars, constellations, clusters, wonders
+    drawSky();
+    // tumbling asteroids
+    ctx.fillStyle = "rgba(130,140,165,.5)";
+    for (var as = 0; as < asteroids.length; as++) {
+      var ast = asteroids[as];
+      var ax = wrapX(ast.x, ast.d), ay = wrapY(ast.y, ast.d);
+      ctx.save();
+      ctx.translate(ax, ay);
+      ctx.rotate(ast.rot);
+      ctx.beginPath();
+      for (var v4 = 0; v4 < ast.verts.length; v4++) {
+        var aa = (v4 / ast.verts.length) * 6.2832;
+        var ar = ast.verts[v4];
+        if (v4 === 0) ctx.moveTo(Math.cos(aa) * ar, Math.sin(aa) * ar);
+        else ctx.lineTo(Math.cos(aa) * ar, Math.sin(aa) * ar);
+      }
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+    // dying stars
+    for (var v5 = 0; v5 < novas.length; v5++) {
+      var nv = novas[v5];
+      var na = Math.max(0, 1 - nv.t / 1.7);
+      if (nv.t < 0.35) {
+        ctx.globalAlpha = na;
+        ctx.shadowColor = "#fff"; ctx.shadowBlur = 30;
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath(); ctx.arc(nv.x, nv.y, 3 + nv.t * 26, 0, 6.2832); ctx.fill();
+        ctx.shadowBlur = 0;
+      }
+      ctx.globalAlpha = na * 0.6;
+      ctx.strokeStyle = "rgba(255,230,200,1)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(nv.x, nv.y, nv.t * 190, 0, 6.2832); ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+    // comets — slow wanderers with a long curved tail
+    for (var ci = 0; ci < comets.length; ci++) {
+      var co = comets[ci];
+      var cfade = Math.min(1, co.life / 3);
+      var tl = 90;
+      var cg = ctx.createLinearGradient(co.x, co.y, co.x - co.vx * 1.8, co.y - co.vy * 1.8 - 18);
+      cg.addColorStop(0, "rgba(150,235,255," + (0.7 * cfade) + ")");
+      cg.addColorStop(1, "rgba(150,235,255,0)");
+      ctx.strokeStyle = cg;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(co.x, co.y);
+      ctx.quadraticCurveTo(co.x - co.vx * 0.9, co.y - co.vy * 0.9 - 8, co.x - co.vx * 1.8, co.y - co.vy * 1.8 - 18);
+      ctx.stroke();
+      ctx.globalAlpha = cfade;
+      ctx.shadowColor = "#9be9ff"; ctx.shadowBlur = 12;
+      ctx.fillStyle = "#e8fbff";
+      ctx.beginPath(); ctx.arc(co.x, co.y, 2.6, 0, 6.2832); ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.globalAlpha = 1;
+    }
+    // meteors
+    for (var mi = 0; mi < meteors.length; mi++) {
+      var mt = meteors[mi];
+      var tailX = mt.x - mt.vx * 0.13, tailY = mt.y - mt.vy * 0.13;
+      var mg = ctx.createLinearGradient(mt.x, mt.y, tailX, tailY);
+      mg.addColorStop(0, "rgba(255,255,255," + (0.85 * mt.life) + ")");
+      mg.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.strokeStyle = mg; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(mt.x, mt.y); ctx.lineTo(tailX, tailY); ctx.stroke();
+      ctx.globalAlpha = mt.life;
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath(); ctx.arc(mt.x, mt.y, 1.6, 0, 6.2832); ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    // satellites and the odd space station
+    for (var si = 0; si < sats.length; si++) {
+      var sa = sats[si];
+      ctx.save();
+      ctx.translate(sa.x, sa.y);
+      ctx.rotate(sa.rot);
+      if (sa.station) {
+        ctx.fillStyle = "rgba(150,175,205,.6)";
+        ctx.fillRect(-16, -3, 32, 6);                            // truss
+        ctx.fillStyle = "rgba(200,220,235,.85)";
+        ctx.fillRect(-5, -6, 10, 12);                            // hub
+        ctx.fillStyle = "rgba(90,160,255,.75)";
+        ctx.fillRect(-24, -8, 7, 16);                            // port array
+        ctx.fillRect(17, -8, 7, 16);                             // starboard array
+        if (Math.sin(T * 4 + sa.ph) > 0.3) {
+          ctx.fillStyle = "#ff4d6d"; ctx.fillRect(-1, -9, 2, 2);
+        }
+        if (Math.cos(T * 4 + sa.ph) > 0.3) {
+          ctx.fillStyle = "#6dff8a"; ctx.fillRect(-1, 7, 2, 2);
+        }
+      } else {
+        ctx.fillStyle = "rgba(120,160,200,.55)";
+        ctx.fillRect(-13, -2, 8, 10);
+        ctx.fillRect(5, -2, 8, 10);
+        ctx.fillStyle = "rgba(200,220,235,.8)";
+        ctx.fillRect(-4, -3, 8, 12);
+        ctx.strokeStyle = "rgba(200,220,235,.7)";
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(0, -7, 3.5, 3.4, 6.1); ctx.stroke();  // dish
+        if (Math.sin(T * 5 + sa.ph) > 0.55) {
+          ctx.fillStyle = "#ff4d6d";
+          ctx.fillRect(-1, -6, 2, 2);
+        }
+      }
+      ctx.restore();
+    }
+  }
+  // ---------------------------------------------------------------- planets (live layer)
+  function drawPlanet(p) {
+    if (p.exploded) return;                                       // nothing left but debris
+    var R = CFG.planetR;
+    var vis = p.vis;
+    var swell = 1;
+    if (p === explodingP && state === STATE.EXPLODE) {
+      swell = 1 + Math.min(expT / 0.38, 1) * 0.55;                // core swelling before it blows
+    }
+    // armed planets glow hot before their delayed boom
+    if (p.boomAt && !p.exploded) {
+      var tb = Math.max(0, p.boomAt - T);
+      if (Math.sin(T * 14) > 0) {
+        ctx.strokeStyle = "rgba(255,90,70," + (0.5 * (1 - tb / 2)) + ")";
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(p.x, p.y, R + 6, 0, 6.2832); ctx.stroke();
+      }
+    }
+    // gravity ring
+    ctx.setLineDash([6, 10]);
+    ctx.strokeStyle = "hsla(" + p.hue + ",100%,70%,.28)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(p.x, p.y, RC.captureR, 0, 6.2832); ctx.stroke();
+    ctx.setLineDash([]);
+    // neon under-glow keeps the identity
+    ctx.shadowColor = "hsl(" + p.hue + ",100%,65%)"; ctx.shadowBlur = 26;
+    ctx.fillStyle = "hsla(" + p.hue + ",100%,60%,0.35)";
+    ctx.beginPath(); ctx.arc(p.x, p.y, R, 0, 6.2832); ctx.fill();
+    ctx.shadowBlur = 0;
+    var scale = swell;
+    if (vis.type === "pulse") scale = swell * (1 + Math.sin(T * 3 + vis.ph) * 0.1);
+    if (vis.type === "binary" && p.twins) {
+      ctx.strokeStyle = "hsla(" + p.hue + ",100%,70%,.2)";
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(p.x, p.y, R, 0, 6.2832); ctx.stroke();
+      var ba = T * 1.4 + vis.ph;
+      for (var bi = 0; bi < 2; bi++) {
+        drawSprite(p.twins[bi], p.x + Math.cos(ba + bi * 3.1416) * R * 0.42, p.y + Math.sin(ba + bi * 3.1416) * R * 0.42, 1);
+      }
+    } else {
+      // ring system: back half behind the globe, front half over it
+      if (p.rings) {
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(vis.tilt);
+        ctx.save();
+        ctx.beginPath(); ctx.rect(-p.rings.half, -p.rings.half, p.rings.half * 2, p.rings.half); ctx.clip();
+        ctx.drawImage(p.rings.cv, -p.rings.half, -p.rings.half, p.rings.half * 2, p.rings.half * 2);
+        ctx.restore();
+        ctx.restore();
+      }
+      if (vis.type === "glitch") {
+        for (var gl = 0; gl < 2; gl++) {
+          var jx = Math.sin(T * 13 + gl * 2.4 + vis.ph) * 3;
+          var jy = Math.cos(T * 11 + gl * 1.7 + vis.ph) * 3;
+          ctx.globalAlpha = 0.3;
+          ctx.fillStyle = "hsl(" + (p.hue + 120 + gl * 120) + ",100%,60%)";
+          ctx.beginPath(); ctx.arc(p.x + jx, p.y + jy, R, 0, 6.2832); ctx.fill();
+          ctx.globalAlpha = 1;
+        }
+      }
+      drawSprite(p.spr, p.x, p.y, scale);
+      // drifting cloud deck, clipped to the globe
+      if (p.clouds) {
+        ctx.save();
+        ctx.beginPath(); ctx.arc(p.x, p.y, R * scale - 0.5, 0, 6.2832); ctx.clip();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(T * p.cloudSp * 6.28);
+        ctx.globalAlpha = 0.85;
+        ctx.drawImage(p.clouds.cv, -p.clouds.half * scale, -p.clouds.half * scale, p.clouds.half * 2 * scale, p.clouds.half * 2 * scale);
+        ctx.restore();
+        ctx.globalAlpha = 1;
+      }
+      if (vis.type === "eye") {
+        // the iris tracks your dot — bake can't do that
+        ctx.fillStyle = "hsl(" + ((p.hue + 60) % 360) + ",100%,70%)";
+        ctx.beginPath(); ctx.arc(p.x, p.y, R * 0.55, 0, 6.2832); ctx.fill();
+        ctx.strokeStyle = "hsla(" + ((p.hue + 60) % 360) + ",100%,40%,0.8)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(p.x, p.y, R * 0.55, 0, 6.2832); ctx.stroke();
+        var ex = dot.x - p.x, ey = dot.y - p.y;
+        var el = Math.hypot(ex, ey) || 1;
+        var px2 = p.x + (ex / el) * R * 0.2, py2 = p.y + (ey / el) * R * 0.2;
+        ctx.fillStyle = "#05060e";
+        ctx.beginPath(); ctx.arc(px2, py2, R * 0.26, 0, 6.2832); ctx.fill();
+        ctx.fillStyle = "rgba(255,255,255,.9)";
+        ctx.beginPath(); ctx.arc(px2 - R * 0.08, py2 - R * 0.08, R * 0.07, 0, 6.2832); ctx.fill();
+      }
+      if (p.rings) {
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(vis.tilt);
+        ctx.save();
+        ctx.beginPath(); ctx.rect(-p.rings.half, 0, p.rings.half * 2, p.rings.half); ctx.clip();
+        ctx.drawImage(p.rings.cv, -p.rings.half, -p.rings.half, p.rings.half * 2, p.rings.half * 2);
+        ctx.restore();
+        ctx.restore();
+      }
+    }
+    // moons with shadowed faces
+    for (var mo = 0; mo < vis.moons.length; mo++) {
+      var mn = vis.moons[mo];
+      var ma2 = mn.ph + T * mn.sp;
+      var mx2 = p.x + Math.cos(ma2) * mn.d;
+      var my2 = p.y + Math.sin(ma2) * mn.d;
+      var mg2 = ctx.createRadialGradient(mx2 - mn.r * 0.4, my2 - mn.r * 0.4, 0, mx2, my2, mn.r * 1.3);
+      mg2.addColorStop(0, "hsl(" + (p.hue + 40) + ",50%,85%)");
+      mg2.addColorStop(0.7, "hsl(" + (p.hue + 40) + ",40%,60%)");
+      mg2.addColorStop(1, "hsl(" + (p.hue + 40) + ",30%,30%)");
+      ctx.fillStyle = mg2;
+      ctx.beginPath(); ctx.arc(mx2, my2, mn.r, 0, 6.2832); ctx.fill();
+      ctx.fillStyle = "rgba(8,10,26,0.35)";
+      ctx.beginPath(); ctx.arc(mx2 + mn.r * 0.3, my2 + mn.r * 0.25, mn.r * 0.28, 0, 6.2832); ctx.fill();
+    }
+    // white-hot flash as the swelling core lets go
+    if (p === explodingP && state === STATE.EXPLODE) {
+      ctx.globalAlpha = Math.min(expT / 0.38, 1) * 0.85;
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath(); ctx.arc(p.x, p.y, R * scale, 0, 6.2832); ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    // supernova fuse ring
+    if (fuseMax && p === currentPlanet && state === STATE.ORBIT) {
+      var frac = Math.max(0, fuseT / fuseMax);
+      var fh = Math.round(frac * 180);
+      ctx.strokeStyle = "hsla(" + fh + ",100%,60%,.9)";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, R + 9, -1.5708, -1.5708 + 6.2832 * frac);
+      ctx.stroke();
+      // fracture lines spread across the surface as the core destabilises
+      if (frac < 0.5) {
+        var cAl = (0.5 - frac) * 1.6;
+        ctx.strokeStyle = "rgba(255,220,180," + Math.min(cAl, 0.85) + ")";
+        ctx.lineWidth = 1.2;
+        for (var ck = 0; ck < 4; ck++) {
+          var ckA = vis.ph + ck * 1.7;
+          ctx.beginPath();
+          ctx.moveTo(p.x + Math.cos(ckA) * R * 0.15, p.y + Math.sin(ckA) * R * 0.15);
+          ctx.lineTo(p.x + Math.cos(ckA + 0.4) * R * 0.6, p.y + Math.sin(ckA + 0.4) * R * 0.6);
+          ctx.lineTo(p.x + Math.cos(ckA + 0.2) * R * 0.97, p.y + Math.sin(ckA + 0.2) * R * 0.97);
+          ctx.stroke();
+        }
+      }
+      if (fuseT < 1 && Math.sin(T * 18) > 0) {
+        ctx.strokeStyle = "rgba(255,80,80,.55)";
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(p.x, p.y, R + 15, 0, 6.2832); ctx.stroke();
+      }
+    }
+  }
+  // ---------------------------------------------------------------- update
+  function update(dt) {
+    if (state === STATE.ORBIT) {
+      angle += dir * RC.orbitSpeed * (Math.PI / 180) * dt;
+      placeOnOrbit();
+      if (fuseMax) {
+        fuseT -= dt;
+        // venting embers once the core is past half
+        var frac2 = fuseT / fuseMax;
+        if (frac2 < 0.5 && currentPlanet) {
+          emberAcc += dt * (1 - frac2) * 10;
+          while (emberAcc >= 1) {
+            emberAcc -= 1;
+            var ea2 = Math.random() * 6.28;
+            sparks.push({
+              x: currentPlanet.x + Math.cos(ea2) * CFG.planetR,
+              y: currentPlanet.y + Math.sin(ea2) * CFG.planetR,
+              vx: Math.cos(ea2) * (30 + Math.random() * 50),
+              vy: Math.sin(ea2) * (30 + Math.random() * 50) - 12,
+              life: 0.7, hue: currentPlanet.hue
+            });
+          }
+        }
+        if (fuseT <= 0) startExplode(currentPlanet);
+      }
+    } else if (state === STATE.EXPLODE) {
+      // the planet tears itself apart before the run ends
+      var wasSwelling = expT < 0.38;
+      expT += dt;
+      if (wasSwelling && expT >= 0.38 && explodingP && !explodingP.exploded) {
+        explodingP.exploded = true;
+        spawnDebris(explodingP, true);
+        shake = 24;
+      }
+      if (expT >= 1.5) die("nova");
+    } else if (state === STATE.FLY) {
+      dot.x += flyX * RC.flySpeed * dt;
+      dot.y += flyY * RC.flySpeed * dt;
+      if (!clearedLast && lastPlanet && dist(dot, lastPlanet) > RC.captureR) clearedLast = true;
+      // scoop up bonus stars mid-flight
+      for (var pu2 = pickups.length - 1; pu2 >= 0; pu2--) {
+        var pk = pickups[pu2];
+        if (dist(dot, pk) < 24) {
+          pickups.splice(pu2, 1);
+          score++;
+          updateScoreHud();
+          if (MODE === "endless" && score > best) { best = score; bestEl.textContent = "BEST " + best; save("orbitjump_best", best); }
+          if (MODE === "nova" && score > bestNova) { bestNova = score; bestEl.textContent = "BEST " + bestNova; save("orbitjump_bestnova", bestNova); }
+          sfx.star();
+          floats.push({ x: pk.x, y: pk.y, t: 0, txt: "+1" });
+          for (var sb2 = 0; sb2 < 8; sb2++) {
+            var sa2 = Math.random() * 6.28, ss2 = 50 + Math.random() * 90;
+            sparks.push({ x: pk.x, y: pk.y, vx: Math.cos(sa2) * ss2, vy: Math.sin(sa2) * ss2, life: 0.8, hue: 190 });
+          }
+        }
+      }
+      // black holes end the run on contact
+      for (var ho2 = 0; ho2 < holes.length; ho2++) {
+        if (dist(dot, holes[ho2]) < holes[ho2].r + 5) {
+          dotGone = true;
+          sfx.hole();
+          for (var hb2 = 0; hb2 < 16; hb2++) {
+            var ha3 = Math.random() * 6.28;
+            sparks.push({
+              x: dot.x + Math.cos(ha3) * 22, y: dot.y + Math.sin(ha3) * 22,
+              vx: -Math.cos(ha3) * 90, vy: -Math.sin(ha3) * 90,      // sucked inward
+              life: 0.6, hue: 30
+            });
+          }
+          die("hole");
+          return;
+        }
+      }
+      var bestP = null, bestD = Infinity;
+      for (var i = 0; i < planets.length; i++) {
+        var p = planets[i];
+        if (p === lastPlanet && !clearedLast) continue;
+        if (p.exploded) continue;                                 // detonated planets are gone
+        var d = dist(dot, p);
+        if (d <= RC.captureR && d < bestD) { bestP = p; bestD = d; }
+      }
+      if (bestP) capture(bestP, bestD);
+      else if (lastPlanet && dist(dot, lastPlanet) > RC.missDist) die("drift");
+    }
+    if (score >= RC.bobFrom && state !== STATE.MENU) {
+      var amp = Math.min(10 + (score - RC.bobFrom) * 2.5, RC.stormAmp);
+      for (var j = 0; j < planets.length; j++) {
+        var q = planets[j];
+        q.phase += dt * 1.1;
+        q.y = q.hy + Math.sin(q.phase) * amp;
+      }
+    }
+    cam.x += (dot.x - cam.x) * RC.camLerp;
+    cam.y += (dot.y - cam.y) * RC.camLerp;
+    trail.unshift({ x: dot.x, y: dot.y });
+    if (trail.length > 26) trail.pop();
+    for (var k = sparks.length - 1; k >= 0; k--) {
+      var s = sparks[k];
+      s.x += s.vx * dt; s.y += s.vy * dt; s.vx *= 0.94; s.vy *= 0.94;
+      s.life -= dt * 1.8;
+      if (s.life <= 0) sparks.splice(k, 1);
+    }
+    // delayed detonations on planets you left behind
+    for (var bd2 = 0; bd2 < planets.length; bd2++) {
+      var bp2 = planets[bd2];
+      if (bp2.boomAt && !bp2.exploded && T >= bp2.boomAt && bp2 !== currentPlanet) miniExplode(bp2);
+    }
+    // debris shards
+    for (var db = debris.length - 1; db >= 0; db--) {
+      var d2 = debris[db];
+      d2.x += d2.vx * dt; d2.y += d2.vy * dt;
+      d2.vx *= 0.97; d2.vy *= 0.97;
+      d2.rot += d2.rsp * dt;
+      d2.life -= dt;
+      if (d2.life <= 0) debris.splice(db, 1);
+    }
+    // shockwaves
+    for (var sr = shockRings.length - 1; sr >= 0; sr--) {
+      shockRings[sr].t += dt;
+      if (shockRings[sr].t > 1.2) shockRings.splice(sr, 1);
+    }
+    for (var fx3 = floats.length - 1; fx3 >= 0; fx3--) {
+      floats[fx3].t += dt;
+      if (floats[fx3].t > 1.1) floats.splice(fx3, 1);
+    }
+    if (bannerT > 0) bannerT -= dt;
+    if (shake > 0) shake = Math.max(0, shake - dt * 26);
+  }
+  function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+  // ---------------------------------------------------------------- draw
+  function drawWorld() {
+    drawBackdrop();
+    var ox = W / 2 - cam.x + (Math.random() - .5) * shake;
+    var oy = H / 2 - cam.y + (Math.random() - .5) * shake;
+    ctx.save();
+    ctx.translate(ox, oy);
+    for (var n = 0; n < planets.length; n++) drawPlanet(planets[n]);
+    // gameplay black holes — dark heart, photon ring, spinning accretion disk
+    for (var bh3 = 0; bh3 < holes.length; bh3++) {
+      var hh = holes[bh3];
+      ctx.save();
+      ctx.translate(hh.x, hh.y);
+      ctx.rotate(hh.ph + T * 0.5);
+      ctx.scale(1, 0.38);
+      var ag2 = ctx.createRadialGradient(0, 0, hh.r * 0.6, 0, 0, hh.r * 2.6);
+      ag2.addColorStop(0, "rgba(255,180,110,0.55)");
+      ag2.addColorStop(0.5, "rgba(255,130,80,0.16)");
+      ag2.addColorStop(1, "rgba(255,130,80,0)");
+      ctx.fillStyle = ag2;
+      ctx.beginPath(); ctx.arc(0, 0, hh.r * 2.6, 0, 6.2832); ctx.fill();
+      ctx.strokeStyle = "rgba(255,200,140,0.5)";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.arc(0, 0, hh.r * 1.9, T * 2 + hh.ph, T * 2 + hh.ph + 3.6); ctx.stroke();
+      ctx.restore();
+      ctx.fillStyle = "#000000";
+      ctx.beginPath(); ctx.arc(hh.x, hh.y, hh.r * 0.72, 0, 6.2832); ctx.fill();
+      ctx.strokeStyle = "rgba(255,235,205,0.9)";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(hh.x, hh.y, hh.r * 0.8, 0, 6.2832); ctx.stroke();
+    }
+    // collectible stars — spinning four-point sparkles
+    for (var pk3 = 0; pk3 < pickups.length; pk3++) {
+      var pv = pickups[pk3];
+      var pr2 = 6 + Math.sin(T * 3 + pv.ph) * 1.4;
+      ctx.save();
+      ctx.translate(pv.x, pv.y);
+      ctx.rotate(T * 0.9 + pv.ph);
+      var pg3 = ctx.createRadialGradient(0, 0, 0, 0, 0, pr2 * 2.4);
+      pg3.addColorStop(0, "rgba(190,245,255,0.5)");
+      pg3.addColorStop(1, "rgba(190,245,255,0)");
+      ctx.fillStyle = pg3;
+      ctx.beginPath(); ctx.arc(0, 0, pr2 * 2.4, 0, 6.2832); ctx.fill();
+      ctx.fillStyle = "#eafcff";
+      ctx.beginPath();
+      ctx.moveTo(pr2, 0); ctx.lineTo(pr2 * 0.28, pr2 * 0.28);
+      ctx.lineTo(0, pr2); ctx.lineTo(-pr2 * 0.28, pr2 * 0.28);
+      ctx.lineTo(-pr2, 0); ctx.lineTo(-pr2 * 0.28, -pr2 * 0.28);
+      ctx.lineTo(0, -pr2); ctx.lineTo(pr2 * 0.28, -pr2 * 0.28);
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+    // floating score text
+    for (var fl3 = 0; fl3 < floats.length; fl3++) {
+      var fv = floats[fl3];
+      ctx.globalAlpha = Math.max(0, 1 - fv.t / 1.1);
+      ctx.font = "700 15px ui-monospace, Menlo, monospace";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#bff3ff";
+      ctx.fillText(fv.txt, fv.x, fv.y - 14 - fv.t * 26);
+      ctx.textAlign = "left";
+      ctx.globalAlpha = 1;
+    }
+    var inPlay = state === STATE.ORBIT || state === STATE.FLY || state === STATE.DEAD || state === STATE.EXPLODE;
+    // expanding shockwaves
+    for (var sw2 = 0; sw2 < shockRings.length; sw2++) {
+      var ring = shockRings[sw2];
+      if (ring.t < 0) continue;
+      var rr3 = ring.t * (ring.big ? 340 : 190);
+      var ra3 = Math.max(0, 1 - ring.t / 1.2);
+      ctx.strokeStyle = "rgba(255,235,210," + (ra3 * (ring.big ? 0.8 : 0.5)) + ")";
+      ctx.lineWidth = ring.big ? 3 : 1.5;
+      ctx.beginPath(); ctx.arc(ring.x, ring.y, rr3, 0, 6.2832); ctx.stroke();
+    }
+    // tumbling planet shards
+    for (var db2 = 0; db2 < debris.length; db2++) {
+      var sh2 = debris[db2];
+      ctx.save();
+      ctx.translate(sh2.x, sh2.y);
+      ctx.rotate(sh2.rot);
+      ctx.globalAlpha = Math.min(1, sh2.life);
+      ctx.fillStyle = "hsl(" + sh2.hue + ",80%,55%)";
+      ctx.beginPath();
+      ctx.moveTo(sh2.size, 0);
+      ctx.lineTo(-sh2.size * 0.6, sh2.size * 0.7);
+      ctx.lineTo(-sh2.size * 0.4, -sh2.size * 0.6);
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+    if (SHOW_AIM_LINE && state === STATE.ORBIT) {
+      var rx = Math.cos(angle), ry = Math.sin(angle);
+      var tx = -ry * dir, ty = rx * dir;
+      var g = ctx.createLinearGradient(dot.x, dot.y, dot.x + tx * 260, dot.y + ty * 260);
+      g.addColorStop(0, "rgba(255,255,255,.55)");
+      g.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.strokeStyle = g; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(dot.x, dot.y); ctx.lineTo(dot.x + tx * 260, dot.y + ty * 260); ctx.stroke();
+    }
+    if (inPlay) {
+      for (var t = trail.length - 1; t > 0; t--) {
+        var a = (1 - t / trail.length) * 0.55;
+        ctx.strokeStyle = "rgba(255,94,200," + a + ")";
+        ctx.lineWidth = (1 - t / trail.length) * 5 + 0.5;
+        ctx.beginPath(); ctx.moveTo(trail[t].x, trail[t].y); ctx.lineTo(trail[t - 1].x, trail[t - 1].y); ctx.stroke();
+      }
+    }
+    for (var m = 0; m < sparks.length; m++) {
+      var sp = sparks[m];
+      ctx.globalAlpha = Math.min(Math.max(sp.life, 0), 1);
+      ctx.fillStyle = "hsl(" + sp.hue + ",100%,75%)";
+      ctx.fillRect(sp.x - 1.5, sp.y - 1.5, 3, 3);
+    }
+    ctx.globalAlpha = 1;
+    if (inPlay && !dotGone) {
+      ctx.shadowColor = "#ff5ec8"; ctx.shadowBlur = 26;
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath(); ctx.arc(dot.x, dot.y, 7, 0, 6.2832); ctx.fill();
+      ctx.shadowBlur = 0;
+    }
+    ctx.restore();
+    // deep nova runs cook the whole sky
+    if (MODE === "nova" && score >= 14 && state !== STATE.MENU) {
+      ctx.fillStyle = "rgba(255,70,35,0.05)";
+      ctx.fillRect(0, 0, W, H);
+    }
+    // screen flash at the moment of detonation
+    if (state === STATE.EXPLODE && expT > 0.3 && expT < 0.75) {
+      ctx.globalAlpha = Math.max(0, 1 - (expT - 0.3) / 0.45) * 0.5;
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, W, H);
+      ctx.globalAlpha = 1;
+    }
+    // escalation banner
+    if (bannerT > 0) {
+      var bA = Math.min(1, bannerT / 0.4) * Math.min(1, (2.2 - bannerT) / 0.3 + 0.01);
+      ctx.globalAlpha = Math.max(0, Math.min(1, bA));
+      ctx.textAlign = "center";
+      ctx.font = "700 17px ui-monospace, Menlo, monospace";
+      ctx.shadowColor = "rgba(255,94,200,0.9)"; ctx.shadowBlur = 16;
+      ctx.fillStyle = "#ffd9ec";
+      ctx.fillText(bannerText, W / 2, SAFE.top + 108);
+      ctx.shadowBlur = 0;
+      ctx.textAlign = "left";
+      ctx.globalAlpha = 1;
+    }
+    ctx.fillStyle = vign;
+    ctx.fillRect(0, 0, W, H);
+  }
+  function drawBoot() {
+    ctx.fillStyle = "#05060e";
+    ctx.fillRect(0, 0, W, H);
+    var cx = W / 2, cy = H / 2;
+    var fadeIn = Math.min(bootT / 1.0, 1);
+    ctx.textAlign = "center";
+    ctx.save();
+    ctx.globalAlpha = fadeIn;
+    ctx.shadowBlur = 28 * fadeIn; ctx.shadowColor = "rgba(90,226,255,0.8)";
+    ctx.font = "700 40px ui-monospace, Menlo, monospace";
+    ctx.fillStyle = "#eafcff";
+    ctx.fillText("ORBIT", cx - 62, cy - 12);
+    ctx.shadowColor = "rgba(255,94,200,0.8)";
+    ctx.fillStyle = "#ff5ec8";
+    ctx.fillText("JUMP", cx + 66, cy - 12);
+    ctx.restore();
+    if (bootT > 0.5) {
+      var ta = Math.min((bootT - 0.5) / 0.6, 1);
+      ctx.font = "13px ui-monospace, Menlo, monospace";
+      ctx.fillStyle = "rgba(185,214,230," + (0.85 * ta) + ")";
+      ctx.fillText("tap to release · land in the next ring", cx, cy + 22);
+    }
+    var prog = Math.min(bootT / 2.2, 1);
+    var bw = Math.min(W * 0.5, 240);
+    var bx = cx - bw / 2;
+    var byy = H - SAFE.bottom - 52;
+    ctx.fillStyle = "rgba(255,255,255,0.08)";
+    ctx.fillRect(bx, byy, bw, 4);
+    ctx.save();
+    ctx.shadowBlur = 12; ctx.shadowColor = "rgba(90,226,255,0.9)";
+    ctx.fillStyle = "rgba(90,226,255,0.85)";
+    ctx.fillRect(bx, byy, bw * prog, 4);
+    ctx.beginPath(); ctx.arc(bx + bw * prog, byy + 2, 4, 0, 6.2832); ctx.fill();
+    ctx.restore();
+    ctx.textAlign = "left";
+  }
+  // ---------------------------------------------------------------- loop
+  function loop(t) {
+    var dt = Math.min((t - tPrev) / 1000 || 0, 0.033);
+    tPrev = t;
+    T += dt;
+    if (state === STATE.BOOT) {
+      bootT += dt;
+      drawBoot();
+      if (bootT >= 2.4) goMenu();
+      requestAnimationFrame(loop);
+      return;
+    }
+    if (paused) {                                                 // frozen frame while paused
+      drawWorld();
+      requestAnimationFrame(loop);
+      return;
+    }
+    bgTick(dt);
+    if (state === STATE.MENU) {
+      cam.x += dt * 14;
+      drawWorld();
+    } else {
+      update(dt);
+      drawWorld();
+    }
+    requestAnimationFrame(loop);
+  }
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) tPrev = performance.now();
+    else if ((state === STATE.ORBIT || state === STATE.FLY) && !paused) setPaused(true);
+  });
+  RC = {};
+  (function () { for (var k in CFG) RC[k] = CFG[k]; RC.stormAmp = 46; RC.fuseFix = 0; })();
+  resize();
+  makeStars();
+  bakeGalaxy();
+  setMuted(muted);                                                // sync the sound icon with saved state
+  requestAnimationFrame(loop);
+  // ---------------------------------------------------------------- pwa
+  if ("serviceWorker" in navigator) {
+    try { navigator.serviceWorker.register("sw.js"); } catch (e) {}
+  }
+})();
+</script>
+</body>
+</html>

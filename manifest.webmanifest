@@ -1,0 +1,15 @@
+{
+  "name": "Orbit Jump",
+  "short_name": "Orbit Jump",
+  "description": "Chain gravity. Tap to release, land in the next planet's ring.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#05060e",
+  "theme_color": "#05060e",
+  "icons": [
+    { "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
