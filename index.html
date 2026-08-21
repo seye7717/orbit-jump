@@ -169,7 +169,7 @@
 <script>
 (function () {
   "use strict";
-  var OJVERSION = "v4.1";
+  var OJVERSION = "v4.2";
   // ---------------------------------------------------------------- setup
   var canvas  = document.getElementById("game");
   var ctx     = canvas.getContext("2d");
@@ -279,6 +279,7 @@
   var meteors = [], sats = [], novas = [], comets = [];
   var meteorNext = 2, satNext = 12, novaNext = 16, cometNext = 24;
   var galaxySpr = null, galaxyPos = { x: 1500, y: 400 };
+  var sunPos = { x: 600, y: 1200 };
   var shake = 0, tPrev = 0, dotGone = false;
   // supernova drama
   var expT = 0, explodingP = null;
@@ -672,7 +673,6 @@
     else if (t2 === "eye") paintEyeBase(c, R, p.hue, rnd);
     else if (t2 === "ringed") { if (rnd() < 0.5) paintTerra(c, R, p.hue, rnd); else paintGas(c, R, p.hue, rnd); }
     else paintTerra(c, R, p.hue, rnd);
-    limbLight(c, R);
     c.restore();
     atmoRim(c, R, p.hue);
     p.spr = L;
@@ -701,10 +701,29 @@
       }
     }
   }
-  function drawSprite(L, x, y, scale) {
+  function drawSprite(L, x, y, scale, rot) {
     var s = scale || 1;
     var half = L.half * s;
-    ctx.drawImage(L.cv, x - half, y - half, half * 2, half * 2);
+    if (rot) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rot);
+      ctx.drawImage(L.cv, -half, -half, half * 2, half * 2);
+      ctx.restore();
+    } else {
+      ctx.drawImage(L.cv, x - half, y - half, half * 2, half * 2);
+    }
+  }
+  // one shared day/night shading layer — surfaces rotate, sunlight doesn't
+  var shadeSpr = null;
+  function bakeShade() {
+    var R = CFG.planetR;
+    var L = newLayer(R + SPR_PAD);
+    L.c.save();
+    clipSphere(L.c, R);
+    limbLight(L.c, R);
+    L.c.restore();
+    shadeSpr = L;
   }
   // ---------------------------------------------------------------- planet species metadata
   function makeVis() {
@@ -736,8 +755,15 @@
     }
     return vis;
   }
-  function makePlanet(x, y, hue) {
-    var p = { x: x, y: y, hx: x, hy: y, hue: hue, phase: Math.random() * 6.28, bob: 0, used: false, vis: makeVis() };
+  function makePlanet(x, y, hue, heavy) {
+    var p = {
+      x: x, y: y, hx: x, hy: y, hue: hue,
+      phase: Math.random() * 6.28, bob: 0, used: false,
+      heavy: !!heavy,
+      capR: RC.captureR * (heavy ? 1.28 : 1),                     // heavy worlds grab you from further out
+      rotSp: (0.03 + Math.random() * 0.07) * (Math.random() < 0.5 ? -1 : 1),
+      vis: makeVis()
+    };
     bakePlanet(p);
     return p;
   }
@@ -1040,7 +1066,8 @@
     var gap = RC.gapMin + Math.random() * (RC.gapMax - RC.gapMin) + Math.min(score * 4, 90);
     var hue = 170 + Math.random() * 140;
     var nx = from.x + Math.cos(a) * gap, ny = from.y + Math.sin(a) * gap;
-    planets.push(makePlanet(nx, ny, hue));
+    var heavy = score >= 3 && Math.random() < 0.18;               // dense worlds appear after the opening stretch
+    planets.push(makePlanet(nx, ny, hue, heavy));
     if (planets.length > 7) planets.shift();
     // collectible stars scattered along the likely flight path (classic + nova)
     if (MODE !== "level") {
@@ -1229,7 +1256,7 @@
   }
   function capture(p, d) {
     currentPlanet = p;
-    orbitR = Math.max(RC.minOrbitR, Math.min(d, RC.captureR - 6));
+    orbitR = Math.max(RC.minOrbitR, Math.min(d, (p.capR || RC.captureR) - 6));
     angle = Math.atan2(dot.y - p.y, dot.x - p.x);
     var cross = (dot.x - p.x) * flyY - (dot.y - p.y) * flyX;
     dir = cross >= 0 ? 1 : -1;
@@ -1301,19 +1328,49 @@
     shake = Math.max(shake, 8);
     sfx.boomSmall();
   }
+  // death quotes — picked at random, but the pool matures with your run
+  var QUOTES = {
+    drift: [
+      // score 0
+      ["Didn't even leave the driveway.", "The void said hello. You said nothing back.", "One tap. That was the whole plan.", "Gone before the stars noticed."],
+      // 1-4
+      ["Space is big. You found out at {n}.", "Lost with the map in hand — {n}.", "The nearest ring waved goodbye — {n}.", "A short walk off a long orbit — {n}."],
+      // 5-9
+      ["A decent drift — {n}.", "{n} rings down, then silence.", "The void collected its toll at {n}.", "You were just getting warm — {n}."],
+      // 10-19
+      ["A real run — {n} before the dark.", "The constellations will remember {n}.", "{n}. The void had to work for that one.", "Deep space, deeper score — {n}."],
+      // 20+
+      ["Legend drift — {n}.", "{n} deep. Space itself blinked.", "The void called for backup — {n}.", "They'll name a nebula after that — {n}."]
+    ],
+    nova: [
+      ["Boom. Early. The core barely waited.", "That planet had a short fuse and you had a long think.", "Vaporised on arrival."],
+      ["Cooked at {n}. The core won.", "You heard the countdown and stayed — {n}.", "Stellar barbecue — {n}."],
+      ["Rode the fuse to {n}. Respect.", "{n} on a burning chain. The sky is still shaking.", "The chain reaction ends at {n} — glorious."]
+    ],
+    hole: [
+      ["The black hole says thanks — {n}.", "Spaghetti. You are spaghetti now — {n}.", "Past the event horizon at {n}. No refunds.", "It was hungrier than you were brave — {n}."]
+    ]
+  };
+  function jl() { return score + (score === 1 ? " jump" : " jumps"); }
+  function pickQuote(kind) {
+    var pools = QUOTES[kind];
+    var tier;
+    if (kind === "hole") tier = 0;
+    else if (kind === "nova") tier = score >= 10 ? 2 : (score >= 4 ? 1 : 0);
+    else tier = score >= 20 ? 4 : (score >= 10 ? 3 : (score >= 5 ? 2 : (score >= 1 ? 1 : 0)));
+    var pool = pools[Math.min(tier, pools.length - 1)];
+    var q = pool[Math.floor(Math.random() * pool.length)];
+    return q.split("{n}").join(jl());
+  }
   function die(reason) {
     state = STATE.DEAD;
     levelCleared = false;
     if (reason !== "nova") sfx.drift();
     ovTitle.textContent = reason === "nova" ? "SUPERNOVA" : (reason === "hole" ? "CONSUMED" : "DRIFTED");
-    if (reason === "nova") {
-      msgEl.textContent = "Your planet went nova — " + score + (score === 1 ? " jump." : " jumps.");
-    } else if (reason === "hole") {
-      msgEl.textContent = "The black hole took you — " + score + (score === 1 ? " jump." : " jumps.");
-    } else if (MODE === "level") {
+    if (MODE === "level" && reason === "drift") {
       msgEl.textContent = "Drifted at " + score + "/" + LEVELS[levelIx].jumps + " — " + LEVELS[levelIx].name + ".";
     } else {
-      msgEl.textContent = "Drifted into the void — " + score + (score === 1 ? " jump." : " jumps.");
+      msgEl.textContent = pickQuote(reason === "nova" ? "nova" : (reason === "hole" ? "hole" : "drift"));
     }
     deadBestEl.textContent = MODE === "nova" ? "BEST " + bestNova : (MODE === "level" ? "L" + (levelIx + 1) + " · " + LEVELS[levelIx].name : "BEST " + best);
     primaryBtn.textContent = "TAP TO RETRY";
@@ -1414,6 +1471,21 @@
       drawSprite(galaxySpr, gx, gy, 1);
       ctx.globalAlpha = 1;
     }
+    // the system's distant sun — the light every planet is baked to face
+    var sx0 = wrapX(sunPos.x, 0.05), sy0 = wrapY(sunPos.y, 0.05);
+    var sg0 = ctx.createRadialGradient(sx0, sy0, 0, sx0, sy0, 110);
+    sg0.addColorStop(0, "rgba(255,245,225,0.85)");
+    sg0.addColorStop(0.12, "rgba(255,235,200,0.4)");
+    sg0.addColorStop(0.5, "rgba(255,215,160,0.1)");
+    sg0.addColorStop(1, "rgba(255,215,160,0)");
+    ctx.fillStyle = sg0;
+    ctx.fillRect(sx0 - 110, sy0 - 110, 220, 220);
+    ctx.strokeStyle = "rgba(255,245,225," + (0.35 + 0.1 * Math.sin(T * 0.8)) + ")";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(sx0 - 26, sy0); ctx.lineTo(sx0 + 26, sy0);
+    ctx.moveTo(sx0, sy0 - 26); ctx.lineTo(sx0, sy0 + 26);
+    ctx.stroke();
     // nebulae
     for (var nb = 0; nb < nebulae.length; nb++) {
       var neb = nebulae[nb];
@@ -1569,12 +1641,27 @@
         ctx.beginPath(); ctx.arc(p.x, p.y, R + 6, 0, 6.2832); ctx.stroke();
       }
     }
-    // gravity ring
+    // gravity ring — heavy worlds wear a double ring and pull from further out
+    var cr = p.capR || RC.captureR;
     ctx.setLineDash([6, 10]);
-    ctx.strokeStyle = "hsla(" + p.hue + ",100%,70%,.28)";
-    ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.arc(p.x, p.y, RC.captureR, 0, 6.2832); ctx.stroke();
+    ctx.strokeStyle = "hsla(" + p.hue + ",100%,70%," + (p.heavy ? ".42" : ".28") + ")";
+    ctx.lineWidth = p.heavy ? 2.2 : 1.5;
+    ctx.beginPath(); ctx.arc(p.x, p.y, cr, 0, 6.2832); ctx.stroke();
+    if (p.heavy) {
+      ctx.strokeStyle = "hsla(" + p.hue + ",100%,75%,.16)";
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(p.x, p.y, cr - 9, 0, 6.2832); ctx.stroke();
+    }
     ctx.setLineDash([]);
+    if (p.heavy) {
+      // dense-mass halo, slow breathing
+      var hb = 0.16 + Math.sin(T * 1.6 + p.phase) * 0.05;
+      var hg2 = ctx.createRadialGradient(p.x, p.y, R, p.x, p.y, R * 2.1);
+      hg2.addColorStop(0, "hsla(" + p.hue + ",100%,70%," + hb + ")");
+      hg2.addColorStop(1, "hsla(" + p.hue + ",100%,70%,0)");
+      ctx.fillStyle = hg2;
+      ctx.beginPath(); ctx.arc(p.x, p.y, R * 2.1, 0, 6.2832); ctx.fill();
+    }
     // neon under-glow keeps the identity
     ctx.shadowColor = "hsl(" + p.hue + ",100%,65%)"; ctx.shadowBlur = 26;
     ctx.fillStyle = "hsla(" + p.hue + ",100%,60%,0.35)";
@@ -1612,7 +1699,9 @@
           ctx.globalAlpha = 1;
         }
       }
-      drawSprite(p.spr, p.x, p.y, scale);
+      // the globe spins slowly; eye planets stay locked on you
+      var bodyRot = vis.type === "eye" ? 0 : T * p.rotSp * 6.28;
+      drawSprite(p.spr, p.x, p.y, scale, bodyRot);
       // drifting cloud deck, clipped to the globe
       if (p.clouds) {
         ctx.save();
@@ -1624,6 +1713,8 @@
         ctx.restore();
         ctx.globalAlpha = 1;
       }
+      // static sunlight over the rotating surface
+      if (shadeSpr) drawSprite(shadeSpr, p.x, p.y, scale);
       if (vis.type === "eye") {
         // the iris tracks your dot — bake can't do that
         ctx.fillStyle = "hsl(" + ((p.hue + 60) % 360) + ",100%,70%)";
@@ -1740,7 +1831,7 @@
     } else if (state === STATE.FLY) {
       dot.x += flyX * RC.flySpeed * dt;
       dot.y += flyY * RC.flySpeed * dt;
-      if (!clearedLast && lastPlanet && dist(dot, lastPlanet) > RC.captureR) clearedLast = true;
+      if (!clearedLast && lastPlanet && dist(dot, lastPlanet) > (lastPlanet.capR || RC.captureR)) clearedLast = true;
       // scoop up bonus stars mid-flight
       for (var pu2 = pickups.length - 1; pu2 >= 0; pu2--) {
         var pk = pickups[pu2];
@@ -1781,7 +1872,7 @@
         if (p === lastPlanet && !clearedLast) continue;
         if (p.exploded) continue;                                 // detonated planets are gone
         var d = dist(dot, p);
-        if (d <= RC.captureR && d < bestD) { bestP = p; bestD = d; }
+        if (d <= (p.capR || RC.captureR) && d < bestD) { bestP = p; bestD = d; }
       }
       if (bestP) capture(bestP, bestD);
       else if (lastPlanet && dist(dot, lastPlanet) > RC.missDist) die("drift");
@@ -2052,6 +2143,7 @@
   resize();
   makeStars();
   bakeGalaxy();
+  bakeShade();
   setMuted(muted);                                                // sync the sound icon with saved state
   requestAnimationFrame(loop);
   // ---------------------------------------------------------------- pwa
