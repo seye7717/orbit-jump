@@ -86,6 +86,11 @@
     background: rgba(255, 94, 200, .07);
     box-shadow: 0 0 22px rgba(255, 94, 200, .22);
   }
+  .mbtn.turbo {
+    border-color: rgba(255, 180, 80, .6);
+    background: rgba(255, 180, 80, .07);
+    box-shadow: 0 0 22px rgba(255, 180, 80, .22);
+  }
   .mbtn.small { font-size: 12px; padding: 11px 20px; }
   .mbtn:focus-visible { outline: 2px solid #ff5ec8; outline-offset: 3px; }
   .ver { margin-top: 14px; font-size: 9px; letter-spacing: 2px; color: rgba(150, 200, 225, .3); }
@@ -147,7 +152,7 @@
     <button class="mbtn" id="btnLevels">LEVELS</button>
     <div class="sect">MODES</div>
     <button class="mbtn nova" id="btnNova">SUPERNOVA</button>
-    <button class="mbtn small" id="btnPace">PACE: NORMAL</button>
+    <button class="mbtn turbo" id="btnTurbo">TURBO</button>
     <div class="ver" id="verTag">v3.0</div>
   </div>
 </div>
@@ -170,7 +175,7 @@
 <script>
 (function () {
   "use strict";
-  var OJVERSION = "v4.4";
+  var OJVERSION = "v4.5";
   // ---------------------------------------------------------------- setup
   var canvas  = document.getElementById("game");
   var ctx     = canvas.getContext("2d");
@@ -271,18 +276,14 @@
   var currentPlanet = null, lastPlanet = null, clearedLast = false;
   var angle = 0, dir = 1, orbitR = 70;
   var flyX = 1, flyY = 0;
-  var score = 0, best = 0, bestNova = 0, lvlMax = 0;
+  var score = 0, best = 0, bestNova = 0, bestTurbo = 0, lvlMax = 0;
   var levelCleared = false;
   var fuseT = 0, fuseMax = 0;
   var cam = { x: 0, y: 0 };
   var nebulae = [], asteroids = [], farPlanets = [], trail = [], sparks = [];
   var paused = false, muted = false;
-  var PACES = [
-    { name: "NORMAL", mult: 1,    bpm: 118 },
-    { name: "FAST",   mult: 1.25, bpm: 132 },
-    { name: "TURBO",  mult: 1.5,  bpm: 148 }
-  ];
-  var paceIx = 0;
+  var ZOOM_BASE = 0.8;                // default world scale — zoomed out so the road ahead reads
+  var zoom = 0.8;                     // live zoom, auto-fits the next two planets on screen
   var meteors = [], sats = [], novas = [], comets = [];
   var meteorNext = 2, satNext = 12, novaNext = 16, cometNext = 24;
   var galaxySpr = null, galaxyPos = { x: 1500, y: 400 };
@@ -300,7 +301,7 @@
     bestNova = parseInt(localStorage.getItem("orbitjump_bestnova") || "0", 10) || 0;
     lvlMax   = parseInt(localStorage.getItem("orbitjump_lvlmax") || "0", 10) || 0;
     muted    = localStorage.getItem("orbitjump_muted") === "1";
-    paceIx   = Math.min(2, parseInt(localStorage.getItem("orbitjump_pace") || "0", 10) || 0);
+    bestTurbo = parseInt(localStorage.getItem("orbitjump_bestturbo") || "0", 10) || 0;
   } catch (e) {}
   function save(key, val) {
     try { localStorage.setItem(key, String(val)); } catch (e) {}
@@ -407,9 +408,9 @@
   // ---- geo-dash style drive beat, only while you're flying the run ----
   var beatNext = 0, beatStep = 0;
   function musicTick() {
-    if (!AC || muted) return;
+    if (!AC || muted || MODE !== "turbo") return;                 // the drive beat belongs to TURBO
     if (!(state === STATE.ORBIT || state === STATE.FLY) || paused) return;
-    var bpm = PACES[paceIx].bpm;
+    var bpm = Math.min(148 + score, 170);                         // the track chases your chain
     var spb = 60 / bpm / 2;                                       // 8th-note grid
     if (beatNext < AC.currentTime) { beatNext = AC.currentTime + 0.05; beatStep = 0; }
     while (beatNext < AC.currentTime + 0.15) {
@@ -1140,9 +1141,11 @@
       var mod = LEVELS[levelIx].mod;
       for (var mk in mod) RC[mk] = mod[mk];
     }
-    // pace setting scales the two motion dials — feel stays, clock runs hotter
-    RC.orbitSpeed *= PACES[paceIx].mult;
-    RC.flySpeed *= PACES[paceIx].mult;
+    if (mode === "turbo") {
+      // TURBO mode: same game, hotter clock
+      RC.orbitSpeed *= 1.5;
+      RC.flySpeed *= 1.5;
+    }
     beatNext = 0; beatStep = 0;
     menuEl.classList.remove("show");
     levelsEl.classList.remove("show");
@@ -1156,11 +1159,13 @@
     } else if (mode === "nova") {
       modeTag.textContent = "SUPERNOVA";
       bestEl.textContent = "BEST " + bestNova;
+    } else if (mode === "turbo") {
+      modeTag.textContent = "TURBO";
+      bestEl.textContent = "BEST " + bestTurbo;
     } else {
       modeTag.textContent = "";
       bestEl.textContent = "BEST " + best;
     }
-    if (paceIx > 0) modeTag.textContent = (modeTag.textContent ? modeTag.textContent + " · " : "") + PACES[paceIx].name;
     reset();
   }
   function reset() {
@@ -1201,7 +1206,7 @@
     document.getElementById("ctrls").classList.remove("on");
     if (paused) paused = false;
     document.getElementById("pauseUI").classList.remove("show");
-    menuStats.textContent = "CLASSIC " + best + " · NOVA " + bestNova;
+    menuStats.textContent = "CLASSIC " + best + " · NOVA " + bestNova + " · TURBO " + bestTurbo;
     menuEl.classList.add("show");
   }
   function buildLevelGrid() {
@@ -1259,16 +1264,9 @@
     levelsEl.classList.remove("show");
     menuEl.classList.add("show");
   });
-  function paceLabel() {
-    document.getElementById("btnPace").textContent = "PACE: " + PACES[paceIx].name;
-  }
-  document.getElementById("btnPace").addEventListener("click", function (e) {
-    e.stopPropagation();
-    audioInit(); audioResume();
-    paceIx = (paceIx + 1) % PACES.length;
-    save("orbitjump_pace", paceIx);
-    paceLabel();
-    sfx.tick();
+  document.getElementById("btnTurbo").addEventListener("click", function () {
+    audioInit(); audioResume(); sfx.tick();
+    startRun("turbo", 0);
   });
   function primaryAction() {
     if (levelCleared) {
@@ -1315,6 +1313,7 @@
       updateScoreHud();
       if (MODE === "endless" && score > best) { best = score; bestEl.textContent = "BEST " + best; save("orbitjump_best", best); }
       if (MODE === "nova" && score > bestNova) { bestNova = score; bestEl.textContent = "BEST " + bestNova; save("orbitjump_bestnova", bestNova); }
+      if (MODE === "turbo" && score > bestTurbo) { bestTurbo = score; bestEl.textContent = "BEST " + bestTurbo; save("orbitjump_bestturbo", bestTurbo); }
       spawnNext(p);
       shake = 7;
       burst(p.hue);
@@ -1419,7 +1418,7 @@
     } else {
       msgEl.textContent = pickQuote(reason === "nova" ? "nova" : (reason === "hole" ? "hole" : "drift"));
     }
-    deadBestEl.textContent = MODE === "nova" ? "BEST " + bestNova : (MODE === "level" ? "L" + (levelIx + 1) + " · " + LEVELS[levelIx].name : "BEST " + best);
+    deadBestEl.textContent = MODE === "nova" ? "BEST " + bestNova : (MODE === "turbo" ? "BEST " + bestTurbo : (MODE === "level" ? "L" + (levelIx + 1) + " · " + LEVELS[levelIx].name : "BEST " + best));
     primaryBtn.textContent = "TAP TO RETRY";
     overlay.classList.add("show");
   }
@@ -1888,6 +1887,7 @@
           updateScoreHud();
           if (MODE === "endless" && score > best) { best = score; bestEl.textContent = "BEST " + best; save("orbitjump_best", best); }
           if (MODE === "nova" && score > bestNova) { bestNova = score; bestEl.textContent = "BEST " + bestNova; save("orbitjump_bestnova", bestNova); }
+          if (MODE === "turbo" && score > bestTurbo) { bestTurbo = score; bestEl.textContent = "BEST " + bestTurbo; save("orbitjump_bestturbo", bestTurbo); }
           sfx.star();
           floats.push({ x: pk.x, y: pk.y, t: 0, txt: "+1" });
           for (var sb2 = 0; sb2 < 8; sb2++) {
@@ -1947,6 +1947,29 @@
     }
     cam.x += (lookX - cam.x) * RC.camLerp;
     cam.y += (lookY - cam.y) * RC.camLerp;
+    // dynamic zoom — pull back however far it takes to keep the next two rings in frame
+    if (state === STATE.ORBIT || state === STATE.FLY) {
+      var pois = [];
+      if (state === STATE.ORBIT && currentPlanet) pois.push({ x: currentPlanet.x, y: currentPlanet.y, pad: (currentPlanet.capR || RC.captureR) + 14 });
+      else pois.push({ x: dot.x, y: dot.y, pad: 26 });
+      var zcnt = 0;
+      for (var zi = 0; zi < planets.length && zcnt < 2; zi++) {
+        var zp = planets[zi];
+        if (zp.used || zp === currentPlanet || zp.exploded) continue;
+        pois.push({ x: zp.x, y: zp.y, pad: (zp.capR || RC.captureR) + 14 });
+        zcnt++;
+      }
+      var extX = 60, extY = 60;
+      for (var ze = 0; ze < pois.length; ze++) {
+        extX = Math.max(extX, Math.abs(pois[ze].x - cam.x) + pois[ze].pad);
+        extY = Math.max(extY, Math.abs(pois[ze].y - cam.y) + pois[ze].pad);
+      }
+      var zt = Math.min(ZOOM_BASE, (W / 2 - 12) / extX, (H / 2 - 64) / extY);
+      zt = Math.max(zt, 0.42);
+      zoom += (zt - zoom) * 0.05;
+    } else {
+      zoom += (ZOOM_BASE - zoom) * 0.05;
+    }
     trail.unshift({ x: dot.x, y: dot.y });
     if (trail.length > 26) trail.pop();
     for (var k = sparks.length - 1; k >= 0; k--) {
@@ -1985,10 +2008,10 @@
   // ---------------------------------------------------------------- draw
   function drawWorld() {
     drawBackdrop();
-    var ox = W / 2 - cam.x + (Math.random() - .5) * shake;
-    var oy = H / 2 - cam.y + (Math.random() - .5) * shake;
     ctx.save();
-    ctx.translate(ox, oy);
+    ctx.translate(W / 2 + (Math.random() - .5) * shake, H / 2 + (Math.random() - .5) * shake);
+    ctx.scale(zoom, zoom);
+    ctx.translate(-cam.x, -cam.y);
     for (var n = 0; n < planets.length; n++) drawPlanet(planets[n]);
     // gameplay black holes — dark heart, photon ring, spinning accretion disk
     for (var bh3 = 0; bh3 < holes.length; bh3++) {
@@ -2110,8 +2133,8 @@
         var ep = planets[ei];
         if (ep.used || ep === currentPlanet || ep.exploded) continue;
         found++;
-        var esx = ep.x - cam.x + W / 2;
-        var esy = ep.y - cam.y + H / 2;
+        var esx = (ep.x - cam.x) * zoom + W / 2;
+        var esy = (ep.y - cam.y) * zoom + H / 2;
         var mTop = SAFE.top + 84, mSide = 26, mBot = 26;
         if (esx > mSide && esx < W - mSide && esy > mTop && esy < H - mBot) continue;
         var cx2 = Math.max(mSide, Math.min(W - mSide, esx));
@@ -2238,7 +2261,6 @@
   bakeGalaxy();
   bakeShade();
   setMuted(muted);                                                // sync the sound icon with saved state
-  paceLabel();
   requestAnimationFrame(loop);
   // ---------------------------------------------------------------- pwa
   if ("serviceWorker" in navigator) {
